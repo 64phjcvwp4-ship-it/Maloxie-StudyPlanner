@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Flame, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton } from './BubbleButton';
 import { addDays, formatReadableDate, todayKey } from '../utils/dates';
 
 interface PomodoroFocusViewProps {
@@ -221,33 +222,27 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
                 25/5, 50/10, or custom intervals · Auto-logs completed focus blocks.
               </p>
             </div>
-            <div className="flex items-center gap-1 text-xs">
-              <button
-                type="button"
+            <div className="flex items-center gap-1.5 text-xs">
+              <BubbleButton
+                tone={pomodoroSettings.workMins === 25 ? 'wine' : 'glass'}
+                size="xs"
                 onClick={() => applyPreset(25, 5, 15)}
-                className={`px-2.5 py-1 rounded-lg border ${
-                  pomodoroSettings.workMins === 25
-                    ? 'bg-[#7F011F] text-[#F5EBD0] border-[#7F011F]'
-                    : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15'
-                }`}
+                className="text-xs font-semibold font-mono"
               >
                 25/5
-              </button>
-              <button
-                type="button"
+              </BubbleButton>
+              <BubbleButton
+                tone={pomodoroSettings.workMins === 50 ? 'wine' : 'glass'}
+                size="xs"
                 onClick={() => applyPreset(50, 10, 20)}
-                className={`px-2.5 py-1 rounded-lg border ${
-                  pomodoroSettings.workMins === 50
-                    ? 'bg-[#7F011F] text-[#F5EBD0] border-[#7F011F]'
-                    : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15'
-                }`}
+                className="text-xs font-semibold font-mono"
               >
                 50/10
-              </button>
+              </BubbleButton>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#7F011F]/10 rounded-xl">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
                 { id: 'work', label: `Focus (${pomodoroSettings.workMins}m)` },
@@ -255,18 +250,15 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
                 { id: 'longBreak', label: `Long Break (${pomodoroSettings.longBreakMins}m)` },
               ] as const
             ).map((tab) => (
-              <button
+              <BubbleButton
                 key={tab.id}
-                type="button"
+                tone={phase === tab.id ? 'wine' : 'glass'}
+                size="xs"
                 onClick={() => switchPhase(tab.id)}
-                className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  phase === tab.id
-                    ? 'bg-[#7F011F] text-[#F5EBD0] shadow-sm'
-                    : 'text-[#1F1215]/70 hover:text-[#7F011F]'
-                }`}
+                className="flex-1 text-xs font-medium"
               >
                 {tab.label}
-              </button>
+              </BubbleButton>
             ))}
           </div>
 
@@ -279,34 +271,37 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
               Session #{completedPomodoros + 1} · {phase === 'work' ? 'Deep Focus' : 'Recovery Break'}
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button
-                type="button"
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <BubbleButton
+                tone="sand"
+                size="md"
                 onClick={() => setRunning((r) => !r)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#7F011F] bg-[#F5EBD0] rounded-xl hover:bg-white transition-colors"
+                className="text-sm font-semibold"
               >
                 {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 {running ? 'Pause' : 'Start Timer'}
-              </button>
-              <button
-                type="button"
+              </BubbleButton>
+              <BubbleButton
+                tone="wine-glass"
+                size="sm"
                 onClick={() => {
                   setRunning(false);
                   setSecondsLeft(getPhaseMinutes(phase) * 60);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-[#F5EBD0] bg-white/10 border border-[#F5EBD0]/25 rounded-xl hover:bg-white/20"
+                className="text-xs font-medium"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
-              </button>
+              </BubbleButton>
               {phase === 'work' && secondsLeft < getPhaseMinutes('work') * 60 && (
-                <button
-                  type="button"
+                <BubbleButton
+                  tone="sage"
+                  size="sm"
                   onClick={handleLogCurrentEarly}
-                  className="px-3.5 py-2.5 text-xs font-medium text-[#F5EBD0] bg-[#2D5F4E] rounded-xl hover:bg-[#21473A]"
+                  className="text-xs font-semibold"
                 >
                   Complete & Log
-                </button>
+                </BubbleButton>
               )}
             </div>
           </div>
@@ -473,27 +468,28 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="text-[#1F1215]/70">Focus quality:</span>
                   {([1, 2, 3, 4, 5] as const).map((r) => (
-                    <button
+                    <BubbleButton
                       key={r}
-                      type="button"
+                      tone={manualRating === r ? 'sage' : 'glass'}
+                      size="xs"
+                      radius={10}
                       onClick={() => setManualRating(r)}
-                      className={`w-7 h-7 font-mono rounded-lg border text-xs ${
-                        manualRating === r
-                          ? 'bg-[#2D5F4E] text-[#F5EBD0] border-[#2D5F4E]'
-                          : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15'
-                      }`}
+                      style={{ minHeight: '2.1em', minWidth: '2.1em', padding: '0 0.45em' }}
+                      className="font-mono text-xs tabular-nums"
                     >
                       {r}
-                    </button>
+                    </BubbleButton>
                   ))}
                 </div>
-                <button
+                <BubbleButton
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015]"
+                  tone="wine"
+                  size="sm"
+                  className="text-xs font-semibold"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Record Session
-                </button>
+                </BubbleButton>
               </div>
             </form>
           </section>

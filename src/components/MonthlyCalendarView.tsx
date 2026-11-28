@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import {
   formatFullDate,
   formatMonthTitle,
@@ -111,35 +112,38 @@ export function MonthlyCalendarView({
       {/* Month Controls */}
       <div className="glass-board rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex items-center border border-[#7F011F]/15 rounded-xl bg-white/75">
-            <button
-              type="button"
+          <div className="flex items-center gap-1.5">
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={prevMonth}
-              className="p-2 text-[#1F1215]/70 hover:text-[#7F011F]"
+              className="text-[#7F011F]"
               aria-label="Previous month"
             >
               <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
+            </BubbleIconButton>
+            <BubbleButton
+              tone="sand"
+              size="xs"
               onClick={() => {
                 const now = new Date();
                 setViewYear(now.getFullYear());
                 setViewMonth(now.getMonth());
                 onSelectDate(today);
               }}
-              className="px-3 py-1.5 text-xs font-medium text-[#7F011F] border-x border-[#7F011F]/15"
+              className="text-xs font-semibold"
             >
               Current Month
-            </button>
-            <button
-              type="button"
+            </BubbleButton>
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={nextMonth}
-              className="p-2 text-[#1F1215]/70 hover:text-[#7F011F]"
+              className="text-[#7F011F]"
               aria-label="Next month"
             >
               <ChevronRight className="h-4 w-4" />
-            </button>
+            </BubbleIconButton>
           </div>
           <h2 className="font-display text-lg font-bold text-[#1F1215]">
             {formatMonthTitle(viewYear, viewMonth)}
@@ -243,14 +247,15 @@ export function MonthlyCalendarView({
                   {formatFullDate(selectedDate)}
                 </h3>
               </div>
-              <button
-                type="button"
+              <BubbleButton
+                tone="wine"
+                size="xs"
                 onClick={() => onJumpToDaily(selectedDate)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] whitespace-nowrap shrink-0"
+                className="text-xs font-semibold"
               >
                 Open Day
                 <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              </BubbleButton>
             </div>
 
             <div className="text-xs text-[#1F1215]/70 font-mono tabular-nums border-y border-[#7F011F]/10 py-2.5 flex justify-between">

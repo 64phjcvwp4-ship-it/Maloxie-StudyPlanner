@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton } from './BubbleButton';
 import { formatReadableDate, getMondayOfWeek, todayKey } from '../utils/dates';
 
 interface ReviewMasteryViewProps {
@@ -169,13 +170,15 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
               placeholder="Add goal..."
               className="min-w-[220px] px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
             />
-            <button
+            <BubbleButton
               type="submit"
-              className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015]"
+              tone="wine"
+              size="sm"
+              className="text-xs font-semibold"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Goal
-            </button>
+            </BubbleButton>
           </form>
         </div>
 
@@ -351,14 +354,15 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
                 <Quote className="h-4 w-4 text-[#F5EBD0]" />
                 Study Focus Quote
               </span>
-              <button
-                type="button"
+              <BubbleButton
+                tone="wine-glass"
+                size="xs"
                 onClick={() => setQuoteIndex((i) => i + 1)}
-                className="inline-flex items-center gap-1 text-xs text-[#F5EBD0]/75 hover:text-[#F5EBD0]"
+                className="text-xs font-medium"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Next
-              </button>
+              </BubbleButton>
             </div>
 
             {activeQuote && (
@@ -385,12 +389,14 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
                 placeholder="Author"
                 className="w-24 px-2.5 py-1.5 text-xs bg-white/10 border border-[#F5EBD0]/20 text-[#F5EBD0] placeholder:text-[#F5EBD0]/50 rounded-xl"
               />
-              <button
+              <BubbleButton
                 type="submit"
-                className="px-3 py-1.5 text-xs font-semibold text-[#7F011F] bg-[#F5EBD0] rounded-xl hover:bg-white"
+                tone="sand"
+                size="xs"
+                className="text-xs font-semibold"
               >
                 Save
-              </button>
+              </BubbleButton>
             </form>
           </section>
 
@@ -419,12 +425,14 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
                 <option value="Focus Habit">Habit</option>
                 <option value="Grade">Grade</option>
               </select>
-              <button
+              <BubbleButton
                 type="submit"
-                className="px-3 py-2 text-xs font-medium text-[#F5EBD0] bg-[#2D5F4E] rounded-xl hover:bg-[#21473A]"
+                tone="sage"
+                size="sm"
+                className="text-xs font-semibold"
               >
                 Add
-              </button>
+              </BubbleButton>
             </form>
 
             <ul className="divide-y divide-[#7F011F]/10 max-h-[220px] overflow-y-auto">
@@ -485,13 +493,15 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
                 </option>
               ))}
             </select>
-            <button
+            <BubbleButton
               type="submit"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] whitespace-nowrap"
+              tone="wine"
+              size="sm"
+              className="text-xs font-semibold"
             >
               {srConfirm ? <Check className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
               {srConfirm ? '4 Reviews Added' : 'Schedule Spaced Reviews'}
-            </button>
+            </BubbleButton>
           </form>
         </div>
 

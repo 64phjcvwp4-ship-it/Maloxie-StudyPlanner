@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Coffee, Plus, ShieldAlert, Trash2, Zap } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton } from './BubbleButton';
 import { addDays, formatReadableDate } from '../utils/dates';
 
 interface WellnessProductivityViewProps {
@@ -100,18 +101,17 @@ export function WellnessProductivityView({
               </div>
               <div className="flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((lvl) => (
-                  <button
+                  <BubbleButton
                     key={lvl}
-                    type="button"
+                    tone={dailyEntry.energy[period] === lvl ? 'sage' : 'glass'}
+                    size="xs"
+                    radius={10}
                     onClick={() => handleSetEnergy(period, lvl)}
-                    className={`flex-1 py-2 text-xs font-mono rounded-lg border transition-colors ${
-                      dailyEntry.energy[period] === lvl
-                        ? 'bg-[#2D5F4E] text-[#F5EBD0] border-[#2D5F4E]'
-                        : 'bg-white/80 text-[#1F1215]/70 border-[#7F011F]/15 hover:bg-white'
-                    }`}
+                    style={{ minHeight: '2.15em', padding: '0 0.45em' }}
+                    className="flex-1 text-xs font-mono tabular-nums"
                   >
                     {lvl}
-                  </button>
+                  </BubbleButton>
                 ))}
               </div>
             </div>
@@ -210,13 +210,15 @@ export function WellnessProductivityView({
                 placeholder="Fix / Prevention action..."
                 className="flex-1 px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
-              <button
+              <BubbleButton
                 type="submit"
-                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] whitespace-nowrap"
+                tone="wine"
+                size="sm"
+                className="text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Log
-              </button>
+              </BubbleButton>
             </div>
           </form>
 
@@ -264,19 +266,20 @@ export function WellnessProductivityView({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {SUGGESTED_BREAKS.map((sb) => (
-              <button
+              <BubbleButton
                 key={sb.activity}
-                type="button"
+                tone="glass"
+                size="xs"
                 onClick={() => {
                   setBreakAct(sb.activity);
                   setBreakDur(sb.duration);
                 }}
-                className="px-2.5 py-1.5 text-[11px] text-[#2D5F4E] glass-subcard rounded-lg hover:bg-[#2D5F4E] hover:text-[#F5EBD0] transition-colors"
+                className="text-[11px] font-medium text-[#2D5F4E]"
               >
                 + {sb.duration}m · {sb.activity}
-              </button>
+              </BubbleButton>
             ))}
           </div>
 
@@ -305,12 +308,14 @@ export function WellnessProductivityView({
               <option value={30}>30m</option>
               <option value={45}>45m</option>
             </select>
-            <button
+            <BubbleButton
               type="submit"
-              className="px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-[#2D5F4E] rounded-xl hover:bg-[#21473A]"
+              tone="sage"
+              size="sm"
+              className="text-xs font-semibold"
             >
               Schedule
-            </button>
+            </BubbleButton>
           </form>
 
           <ul className="divide-y divide-[#7F011F]/10">

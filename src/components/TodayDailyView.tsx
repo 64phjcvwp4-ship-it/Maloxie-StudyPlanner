@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import { NavSection, Priority, Task, TimeBlock } from '../types/planner';
 import {
   addDays,
@@ -310,30 +311,33 @@ export function TodayDailyView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
+              <BubbleButton
+                tone="sand"
+                size="sm"
                 onClick={() => onNavigate('sessions')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#7F011F] bg-[#F5EBD0] rounded-xl hover:bg-white transition-colors whitespace-nowrap"
+                className="text-xs font-semibold"
               >
                 <Play className="h-3.5 w-3.5" />
                 Start Focus Timer
-              </button>
-              <button
-                type="button"
+              </BubbleButton>
+              <BubbleButton
+                tone="wine-glass"
+                size="sm"
                 onClick={() => onOpenPrint('daily')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-white/10 border border-[#F5EBD0]/25 rounded-xl hover:bg-white/20 transition-colors whitespace-nowrap"
+                className="text-xs font-medium"
               >
                 <Printer className="h-3.5 w-3.5" />
                 Print Daily Sheet
-              </button>
-              <button
-                type="button"
+              </BubbleButton>
+              <BubbleButton
+                tone="wine-glass"
+                size="sm"
                 onClick={handleCopyDaySheets}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#F5EBD0] bg-white/10 border border-[#F5EBD0]/25 rounded-xl hover:bg-white/20 transition-colors whitespace-nowrap"
+                className="text-xs font-medium"
               >
                 {copiedDay ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedDay ? 'Copied Day' : 'Copy Day'}
-              </button>
+              </BubbleButton>
             </div>
           </div>
         </motion.section>
@@ -359,30 +363,33 @@ export function TodayDailyView({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <div className="flex items-center border border-[#7F011F]/15 rounded-xl bg-white/60">
-                <button
-                  type="button"
+              <div className="flex items-center gap-1.5">
+                <BubbleIconButton
+                  tone="glass"
+                  size="xs"
                   onClick={() => onSelectDate(addDays(selectedDate, -1))}
-                  className="p-1.5 text-[#1F1215]/70 hover:text-[#7F011F]"
+                  className="text-[#7F011F]"
                   aria-label="Previous day"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </BubbleIconButton>
+                <BubbleButton
+                  tone="sand"
+                  size="xs"
                   onClick={() => onSelectDate(todayKey())}
-                  className="px-2.5 py-1 text-xs font-medium text-[#7F011F] border-x border-[#7F011F]/15"
+                  className="text-xs font-semibold"
                 >
                   Today
-                </button>
-                <button
-                  type="button"
+                </BubbleButton>
+                <BubbleIconButton
+                  tone="glass"
+                  size="xs"
                   onClick={() => onSelectDate(addDays(selectedDate, 1))}
-                  className="p-1.5 text-[#1F1215]/70 hover:text-[#7F011F]"
+                  className="text-[#7F011F]"
                   aria-label="Next day"
                 >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </BubbleIconButton>
               </div>
               <input
                 type="date"
@@ -440,14 +447,15 @@ export function TodayDailyView({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#1F1215]/65">Deep Work Today</span>
-            <button
-              type="button"
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={() => onNavigate('sessions')}
-              className="h-7 w-7 rounded-full border border-[#7F011F]/15 bg-white/60 flex items-center justify-center text-[#7F011F] hover:bg-[#7F011F] hover:text-[#F5EBD0] transition-colors"
+              className="text-[#7F011F]"
               aria-label="Open Pomodoro and Deep Work"
             >
               <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
+            </BubbleIconButton>
           </div>
           <div>
             <div className="font-display text-3xl font-bold font-mono tabular-nums text-[#1F1215]">
@@ -466,14 +474,15 @@ export function TodayDailyView({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#1F1215]/65">Weekly Focus Hours</span>
-            <button
-              type="button"
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={() => onNavigate('weekly')}
-              className="h-7 w-7 rounded-full border border-[#7F011F]/15 bg-white/60 flex items-center justify-center text-[#7F011F] hover:bg-[#7F011F] hover:text-[#F5EBD0] transition-colors"
+              className="text-[#7F011F]"
               aria-label="Open Weekly Planner"
             >
               <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
+            </BubbleIconButton>
           </div>
           <div>
             <div className="font-display text-3xl font-bold font-mono tabular-nums text-[#1F1215]">
@@ -493,14 +502,14 @@ export function TodayDailyView({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#F5EBD0]/85">Tasks Completed</span>
-            <button
-              type="button"
+            <BubbleIconButton
+              tone="wine-glass"
+              size="xs"
               onClick={() => onNavigate('academics')}
-              className="h-7 w-7 rounded-full border border-[#F5EBD0]/25 bg-white/10 flex items-center justify-center text-[#F5EBD0] hover:bg-[#F5EBD0] hover:text-[#7F011F] transition-colors"
               aria-label="Open Academics"
             >
               <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
+            </BubbleIconButton>
           </div>
           <div>
             <div className="font-display text-3xl font-bold font-mono tabular-nums text-[#F5EBD0]">
@@ -519,14 +528,15 @@ export function TodayDailyView({
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[#1F1215]/65">Study Streak</span>
-            <button
-              type="button"
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={() => onNavigate('sessions')}
-              className="h-7 w-7 rounded-full border border-[#7F011F]/15 bg-white/60 flex items-center justify-center text-[#7F011F] hover:bg-[#7F011F] hover:text-[#F5EBD0] transition-colors"
+              className="text-[#7F011F]"
               aria-label="View Streak History"
             >
               <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
+            </BubbleIconButton>
           </div>
           <div>
             <div className="font-display text-3xl font-bold font-mono tabular-nums text-[#1F1215]">
@@ -603,25 +613,24 @@ export function TodayDailyView({
               ))}
             </select>
             <div className="sm:col-span-2 flex items-center gap-1.5">
-              <button
-                type="button"
+              <BubbleIconButton
+                tone={blockIsBreak ? 'sage' : 'glass'}
+                size="sm"
                 onClick={() => setBlockIsBreak((v) => !v)}
                 title="Toggle break block"
-                className={`p-2 rounded-xl border text-xs transition-colors ${
-                  blockIsBreak
-                    ? 'bg-[#2D5F4E] border-[#2D5F4E] text-[#F5EBD0]'
-                    : 'bg-white/85 border-[#7F011F]/15 text-[#1F1215]/70 hover:text-[#7F011F]'
-                }`}
+                aria-label="Toggle break block"
               >
                 <Coffee className="h-3.5 w-3.5" />
-              </button>
-              <button
+              </BubbleIconButton>
+              <BubbleButton
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] transition-colors whitespace-nowrap"
+                tone="wine"
+                size="sm"
+                className="flex-1 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add
-              </button>
+              </BubbleButton>
             </div>
           </form>
 
@@ -806,12 +815,14 @@ export function TodayDailyView({
                   placeholder={`Priority #${dailyEntry.top3.length + 1}...`}
                   className="flex-1 px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl focus:outline-none focus:border-[#7F011F]"
                 />
-                <button
+                <BubbleButton
                   type="submit"
-                  className="px-3.5 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] whitespace-nowrap"
+                  tone="wine"
+                  size="sm"
+                  className="text-xs font-semibold"
                 >
                   Add
-                </button>
+                </BubbleButton>
               </form>
             )}
           </section>
@@ -842,20 +853,17 @@ export function TodayDailyView({
               </select>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-[#7F011F]/10 rounded-xl">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {(['All', 'High', 'Medium', 'Low'] as const).map((level) => (
-                <button
+                <BubbleButton
                   key={level}
-                  type="button"
+                  tone={priorityFilter === level ? 'wine' : 'glass'}
+                  size="xs"
                   onClick={() => setPriorityFilter(level)}
-                  className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                    priorityFilter === level
-                      ? 'bg-[#7F011F] text-[#F5EBD0] shadow-sm'
-                      : 'text-[#1F1215]/70 hover:text-[#7F011F]'
-                  }`}
+                  className="flex-1 text-xs font-medium"
                 >
                   {level}
-                </button>
+                </BubbleButton>
               ))}
             </div>
 
@@ -889,12 +897,14 @@ export function TodayDailyView({
                   </option>
                 ))}
               </select>
-              <button
+              <BubbleButton
                 type="submit"
-                className="col-span-4 sm:col-span-2 inline-flex items-center justify-center px-3 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015]"
+                tone="wine"
+                size="sm"
+                className="col-span-4 sm:col-span-2 text-xs font-semibold"
               >
                 Add
-              </button>
+              </BubbleButton>
             </form>
 
             <ul className="divide-y divide-[#7F011F]/10 max-h-[300px] overflow-y-auto">
@@ -955,8 +965,9 @@ export function TodayDailyView({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
+                        <BubbleButton
+                          tone="sand"
+                          size="xs"
                           onClick={() => {
                             store.addTimeBlock({
                               date: selectedDate,
@@ -969,11 +980,11 @@ export function TodayDailyView({
                             });
                             store.updateTaskSchedule(t.id, selectedDate, blockHour);
                           }}
-                          className="px-2 py-1 text-[11px] font-medium text-[#7F011F] hover:bg-[#7F011F]/10 rounded-lg"
+                          className="text-[11px] font-semibold"
                           title="Assign to selected start hour"
                         >
                           Schedule
-                        </button>
+                        </BubbleButton>
                         <button
                           type="button"
                           onClick={() => store.deleteTask(t.id)}
@@ -1002,18 +1013,17 @@ export function TodayDailyView({
                   <div className="text-xs font-medium text-[#1F1215]/70 capitalize">{period}</div>
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((lvl) => (
-                      <button
+                      <BubbleButton
                         key={lvl}
-                        type="button"
+                        tone={dailyEntry.energy[period] === lvl ? 'sage' : 'glass'}
+                        size="xs"
+                        radius={10}
                         onClick={() => handleSetEnergy(period, lvl)}
-                        className={`flex-1 py-1.5 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
-                          dailyEntry.energy[period] === lvl
-                            ? 'bg-[#2D5F4E] text-[#F5EBD0] border-[#2D5F4E]'
-                            : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15 hover:bg-white'
-                        }`}
+                        style={{ minHeight: '2em', padding: '0 0.35em' }}
+                        className="flex-1 text-xs font-mono tabular-nums"
                       >
                         {lvl}
-                      </button>
+                      </BubbleButton>
                     ))}
                   </div>
                 </div>
@@ -1052,12 +1062,14 @@ export function TodayDailyView({
                   <option value={30}>30m</option>
                   <option value={45}>45m</option>
                 </select>
-                <button
+                <BubbleButton
                   type="submit"
-                  className="px-3 py-1.5 text-xs font-medium text-[#F5EBD0] bg-[#2D5F4E] rounded-xl hover:bg-[#21473A]"
+                  tone="sage"
+                  size="sm"
+                  className="text-xs font-semibold"
                 >
                   Add
-                </button>
+                </BubbleButton>
               </form>
 
               <ul className="divide-y divide-[#7F011F]/10">

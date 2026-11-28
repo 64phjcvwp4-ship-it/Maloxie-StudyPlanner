@@ -10,6 +10,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import { Priority } from '../types/planner';
 import {
   addDays,
@@ -104,30 +105,33 @@ export function WeeklyPlannerView({
       {/* Header Bar */}
       <div className="glass-board rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center border border-[#7F011F]/15 rounded-xl bg-white/70">
-            <button
-              type="button"
+          <div className="flex items-center gap-1.5">
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={() => onSelectDate(addDays(monday, -7))}
-              className="p-2 text-[#1F1215]/70 hover:text-[#7F011F]"
+              className="text-[#7F011F]"
               aria-label="Previous week"
             >
               <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
+            </BubbleIconButton>
+            <BubbleButton
+              tone="sand"
+              size="xs"
               onClick={() => onSelectDate(todayKey())}
-              className="px-3 py-1.5 text-xs font-medium text-[#7F011F] border-x border-[#7F011F]/15 whitespace-nowrap"
+              className="text-xs font-semibold"
             >
               This Week
-            </button>
-            <button
-              type="button"
+            </BubbleButton>
+            <BubbleIconButton
+              tone="glass"
+              size="xs"
               onClick={() => onSelectDate(addDays(monday, 7))}
-              className="p-2 text-[#1F1215]/70 hover:text-[#7F011F]"
+              className="text-[#7F011F]"
               aria-label="Next week"
             >
               <ChevronRight className="h-4 w-4" />
-            </button>
+            </BubbleIconButton>
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-[#1F1215]">
@@ -154,23 +158,25 @@ export function WeeklyPlannerView({
             ))}
           </select>
 
-          <button
-            type="button"
+          <BubbleButton
+            tone="sage"
+            size="sm"
             onClick={handleCopyWeekForSheets}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2D5F4E] bg-white/80 border border-[#2D5F4E]/25 rounded-xl hover:bg-[#2D5F4E] hover:text-[#F5EBD0] transition-colors whitespace-nowrap shrink-0"
+            className="text-xs font-semibold"
           >
             {copiedWeek ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copiedWeek ? 'Copied Week for Sheets' : 'Copy Week for Sheets'}
-          </button>
+          </BubbleButton>
 
-          <button
-            type="button"
+          <BubbleButton
+            tone="wine"
+            size="sm"
             onClick={() => onOpenPrint('weekly')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] transition-colors whitespace-nowrap shrink-0"
+            className="text-xs font-semibold"
           >
             <Printer className="h-3.5 w-3.5" />
             Print Weekly Page
-          </button>
+          </BubbleButton>
         </div>
       </div>
 
@@ -300,18 +306,15 @@ export function WeeklyPlannerView({
                     {dayStudyHours}h logged
                   </div>
                 </button>
-                <button
-                  type="button"
+                <BubbleIconButton
+                  tone={isToday ? 'wine-glass' : 'glass'}
+                  size="xs"
                   onClick={() => setQuickTaskDay(quickTaskDay === day ? null : day)}
-                  className={`p-1 rounded-lg ${
-                    isToday
-                      ? 'text-[#F5EBD0] hover:bg-white/15'
-                      : 'text-[#7F011F]/70 hover:text-[#7F011F] hover:bg-[#7F011F]/10'
-                  }`}
+                  className={isToday ? '' : 'text-[#7F011F]'}
                   aria-label={`Add task to ${day}`}
                 >
-                  <Plus className="h-4 w-4" />
-                </button>
+                  <Plus className="h-3.5 w-3.5" />
+                </BubbleIconButton>
               </div>
 
               {/* Quick Add Form for Day */}
@@ -350,12 +353,14 @@ export function WeeklyPlannerView({
                       <option value="Low">Low</option>
                     </select>
                   </div>
-                  <button
+                  <BubbleButton
                     type="submit"
-                    className="w-full py-1 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-lg hover:bg-[#560015]"
+                    tone="wine"
+                    size="xs"
+                    className="w-full justify-center text-xs font-semibold"
                   >
                     Add to Day
-                  </button>
+                  </BubbleButton>
                 </form>
               )}
 

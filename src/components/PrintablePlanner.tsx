@@ -1,6 +1,7 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import {
   formatFullDate,
   formatHourLabel,
@@ -288,49 +289,45 @@ export function PrintablePlanner({
                 <span className="font-display text-sm font-semibold text-slate-900">
                   Printable Page Preview
                 </span>
-                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-                  <button
-                    type="button"
+                <div className="flex items-center gap-1.5">
+                  <BubbleButton
+                    tone={mode === 'daily' ? 'wine' : 'glass'}
+                    size="xs"
                     onClick={() => onChangeMode('daily')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      mode === 'daily'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    className="text-xs font-semibold"
                   >
                     Daily Sheet
-                  </button>
-                  <button
-                    type="button"
+                  </BubbleButton>
+                  <BubbleButton
+                    tone={mode === 'weekly' ? 'wine' : 'glass'}
+                    size="xs"
                     onClick={() => onChangeMode('weekly')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      mode === 'weekly'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    className="text-xs font-semibold"
                   >
                     Weekly Sheet
-                  </button>
+                  </BubbleButton>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <BubbleButton
+                  tone="wine"
+                  size="sm"
                   onClick={triggerBrowserPrint}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors"
+                  className="text-xs font-semibold"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   Print / Save PDF
-                </button>
-                <button
-                  type="button"
+                </BubbleButton>
+                <BubbleIconButton
+                  tone="glass"
+                  size="sm"
                   onClick={onClosePreview}
-                  className="p-2 text-slate-500 hover:text-slate-900 rounded-md"
+                  className="text-[#7F011F]"
                   aria-label="Close print preview"
                 >
-                  <X className="h-5 w-5" />
-                </button>
+                  <X className="h-4 w-4" />
+                </BubbleIconButton>
               </div>
             </div>
 

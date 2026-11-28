@@ -67,6 +67,11 @@
   box-shadow: 0 20px 44px -16px rgba(31, 10, 15, 0.45);
 }
 
+.soap-bubble-button.w-full > .soap-bubble-button-content {
+  width: 100%;
+  justify-content: flex-start;
+}
+
 @media print {
   @page {
     size: portrait;
@@ -78,7 +83,9 @@
     color: #000000 !important;
   }
 
-  .no-print {
+  .no-print,
+  .soap-bubble-surface-canvas,
+  .soap-bubble-control-canvas {
     display: none !important;
   }
 

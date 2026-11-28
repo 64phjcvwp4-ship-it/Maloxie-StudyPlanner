@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { NavSection } from '../types/planner';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -79,14 +80,15 @@ export function Sidebar({
               Maloxie
             </span>
           </div>
-          <button
-            type="button"
+          <BubbleIconButton
+            tone="wine-glass"
+            size="sm"
             onClick={onCloseMobile}
-            className="lg:hidden p-2 -mr-2 text-[#F5EBD0]/70 hover:text-[#F5EBD0] rounded-md"
+            className="lg:hidden -mr-1"
             aria-label="Close navigation"
           >
-            <X className="h-5 w-5" />
-          </button>
+            <X className="h-4 w-4" />
+          </BubbleIconButton>
         </div>
 
         {/* Navigation Groups */}
@@ -96,31 +98,31 @@ export function Sidebar({
               <div className="px-3 mb-2 text-[11px] font-medium text-[#F5EBD0]/50">
                 {group.heading}
               </div>
-              <ul className="space-y-1">
+              <ul className="space-y-1.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active = activeSection === item.id;
                   return (
                     <li key={item.id}>
-                      <button
-                        type="button"
+                      <BubbleButton
+                        tone={active ? 'sand' : 'wine-glass'}
+                        size="sm"
+                        radius={14}
                         onClick={() => {
                           onSelectSection(item.id);
                           onCloseMobile();
                         }}
-                        className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-all whitespace-nowrap ${
-                          active
-                            ? 'bg-[#F5EBD0] text-[#7F011F] shadow-sm'
-                            : 'text-[#F5EBD0]/80 hover:text-[#F5EBD0] hover:bg-white/10'
+                        className={`w-full text-sm transition-opacity ${
+                          active ? 'font-semibold' : 'font-medium opacity-90 hover:opacity-100'
                         }`}
                       >
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
-                            active ? 'text-[#7F011F]' : 'text-[#F5EBD0]/60'
+                            active ? 'text-[#7F011F]' : 'text-[#F5EBD0]/75'
                           }`}
                         />
                         <span className="truncate">{item.label}</span>
-                      </button>
+                      </BubbleButton>
                     </li>
                   );
                 })}

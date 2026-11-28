@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Download, FileSpreadsheet, X } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import { getMondayOfWeek } from '../utils/dates';
 import {
   buildAssignmentsTsv,
@@ -83,51 +84,51 @@ export function SheetsModal({ open, onClose, store, selectedDate }: SheetsModalP
               </p>
             </div>
           </div>
-          <button
-            type="button"
+          <BubbleIconButton
+            tone="glass"
+            size="sm"
             onClick={onClose}
-            className="p-2 text-[#1F1215]/60 hover:text-[#7F011F] rounded-lg"
+            className="text-[#7F011F]"
             aria-label="Close export modal"
           >
-            <X className="h-5 w-5" />
-          </button>
+            <X className="h-4 w-4" />
+          </BubbleIconButton>
         </div>
 
         <div className="px-6 py-3 border-b border-[#7F011F]/10 bg-[#F5EBD0]/50 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-white/80 border border-[#7F011F]/15 rounded-xl overflow-x-auto">
+          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
             {tabs.map((t) => (
-              <button
+              <BubbleButton
                 key={t.id}
-                type="button"
+                tone={kind === t.id ? 'wine' : 'glass'}
+                size="xs"
                 onClick={() => setKind(t.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  kind === t.id
-                    ? 'bg-[#7F011F] text-[#F5EBD0]'
-                    : 'text-[#1F1215]/70 hover:text-[#7F011F]'
-                }`}
+                className="text-xs font-semibold"
               >
                 {t.label}
-              </button>
+              </BubbleButton>
             ))}
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <BubbleButton
+              tone="glass"
+              size="sm"
               onClick={handleDownload}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1F1215] bg-white/85 border border-[#7F011F]/15 rounded-xl hover:bg-white transition-colors whitespace-nowrap shrink-0"
+              className="text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
               Download CSV
-            </button>
-            <button
-              type="button"
+            </BubbleButton>
+            <BubbleButton
+              tone="sage"
+              size="sm"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-[#2D5F4E] rounded-xl hover:bg-[#21473A] transition-colors whitespace-nowrap shrink-0"
+              className="text-xs font-semibold"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? 'Copied for Sheets' : 'Copy Table for Sheets'}
-            </button>
+            </BubbleButton>
           </div>
         </div>
 
