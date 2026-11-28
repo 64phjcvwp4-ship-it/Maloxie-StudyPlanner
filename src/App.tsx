@@ -6,9 +6,11 @@
 import React, { useState } from 'react';
 import { FileSpreadsheet, Menu, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import Plasma from '@/components/Plasma';
+import { GlassSlabLogo } from '@/components/glass-slab-logo';
 import { SoapBubbleMaterial, SoapBubbleMenu } from '@/components/soap-bubble';
 import { BubbleButton, BubbleIconButton } from './components/BubbleButton';
 import { AcademicsView } from './components/AcademicsView';
+import { IntroSplash } from './components/IntroSplash';
 import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { PomodoroFocusView } from './components/PomodoroFocusView';
 import { PrintablePlanner } from './components/PrintablePlanner';
@@ -61,6 +63,7 @@ export default function App() {
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'daily' | 'weekly'>('daily');
+  const [introPhase, setIntroPhase] = useState<'intro' | 'revealing' | 'done'>('intro');
 
   const meta = SECTION_META[activeSection];
 
@@ -100,7 +103,13 @@ export default function App() {
           />
         </div>
 
-        <div className="relative z-10 flex min-h-screen w-full">
+        <div
+          className={`relative z-10 flex min-h-screen w-full transition-[opacity,transform,filter] duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            introPhase === 'intro'
+              ? 'opacity-0 scale-[0.988] blur-[3px] pointer-events-none'
+              : 'opacity-100 scale-100 blur-0'
+          }`}
+        >
         <Sidebar
           activeSection={activeSection}
           onSelectSection={setActiveSection}
@@ -124,11 +133,21 @@ export default function App() {
               >
                 <Menu className="h-4 w-4" />
               </BubbleIconButton>
-              <img
-                src="/assets/maloxie-logo.png"
-                alt="Maloxie"
-                className="h-5 w-auto object-contain lg:hidden shrink-0"
-              />
+              <div className="h-9 w-11 rounded-xl bg-[#F5EBD0] border border-[#7F011F]/15 overflow-hidden lg:hidden shrink-0">
+                <GlassSlabLogo
+                  logo="/assets/maloxie-logo.png"
+                  aria-label="Maloxie"
+                  slabs={24}
+                  logoScale={0.84}
+                  colors={['#7F011F', '#A31336', '#2D5F4E']}
+                  backgroundColor="#F5EBD0"
+                  lightColor="#FFFFFF"
+                  ambient={0.08}
+                  exposure={1.2}
+                  reflectivity={0.6}
+                  samples={32}
+                />
+              </div>
               <div className="min-w-0">
                 <h1 className="font-display text-sm sm:text-base font-bold text-[#1F1215] truncate">
                   {meta.title}
@@ -194,7 +213,6 @@ export default function App() {
               store={store}
               selectedDate={selectedDate}
               onSelectDate={setSelectedDate}
-              onOpenPrint={handleOpenPrint}
               onNavigate={setActiveSection}
             />
           )}
@@ -258,6 +276,13 @@ export default function App() {
         onClosePreview={() => setPrintPreviewOpen(false)}
         onChangeMode={setPrintMode}
       />
+
+      {introPhase !== 'done' && (
+        <IntroSplash
+          onScatterStart={() => setIntroPhase('revealing')}
+          onComplete={() => setIntroPhase('done')}
+        />
+      )}
       </div>
     </SoapBubbleMaterial>
   );

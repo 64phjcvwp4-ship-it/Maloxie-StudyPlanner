@@ -10,6 +10,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import { GlassSlabLogo } from '@/components/glass-slab-logo';
 import { NavSection } from '../types/planner';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
 
@@ -69,11 +70,19 @@ export function Sidebar({
         {/* Brand Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#F5EBD0]/15">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-lg bg-[#F5EBD0] flex items-center justify-center p-1.5 shrink-0">
-              <img
-                src="/assets/maloxie-logo.png"
-                alt="Maloxie logo"
-                className="h-full w-full object-contain"
+            <div className="h-10 w-12 rounded-xl bg-[#F5EBD0] overflow-hidden shrink-0 shadow-sm border border-[#F5EBD0]/40">
+              <GlassSlabLogo
+                logo="/assets/maloxie-logo.png"
+                aria-label="Maloxie logo"
+                slabs={24}
+                logoScale={0.84}
+                colors={['#7F011F', '#A31336', '#2D5F4E']}
+                backgroundColor="#F5EBD0"
+                lightColor="#FFFFFF"
+                ambient={0.08}
+                exposure={1.2}
+                reflectivity={0.6}
+                samples={32}
               />
             </div>
             <span className="font-display text-lg font-bold tracking-tight text-[#F5EBD0] whitespace-nowrap">

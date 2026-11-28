@@ -10,7 +10,6 @@ import {
   GripVertical,
   Play,
   Plus,
-  Printer,
   Trash2,
 } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
@@ -30,7 +29,6 @@ interface TodayDailyViewProps {
   store: PlannerStore;
   selectedDate: string;
   onSelectDate: (date: string) => void;
-  onOpenPrint: (mode: 'daily' | 'weekly') => void;
   onNavigate: (section: NavSection) => void;
 }
 
@@ -46,7 +44,6 @@ export function TodayDailyView({
   store,
   selectedDate,
   onSelectDate,
-  onOpenPrint,
   onNavigate,
 }: TodayDailyViewProps) {
   const { subjects, tasks, timeBlocks, breaks, assignments } = store.state;
@@ -319,15 +316,6 @@ export function TodayDailyView({
               >
                 <Play className="h-3.5 w-3.5" />
                 Start Focus Timer
-              </BubbleButton>
-              <BubbleButton
-                tone="wine-glass"
-                size="sm"
-                onClick={() => onOpenPrint('daily')}
-                className="text-xs font-medium"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Print Daily Sheet
               </BubbleButton>
               <BubbleButton
                 tone="wine-glass"
