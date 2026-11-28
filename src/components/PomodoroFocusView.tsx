@@ -1,0 +1,583 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Flame, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { PlannerStore } from '../hooks/usePlannerStore';
+import { addDays, formatReadableDate, todayKey } from '../utils/dates';
+
+interface PomodoroFocusViewProps {
+  store: PlannerStore;
+  selectedDate: string;
+}
+
+type TimerPhase = 'work' | 'shortBreak' | 'longBreak';
+
+function playGentleChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(528, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.8);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.8);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProps) {
+  const { subjects, sessions, pomodoroSettings, dailyStudyGoalHours } = store.state;
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const today = todayKey();
+
+  const [phase, setPhase] = useState<TimerPhase>('work');
+  const [running, setRunning] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(pomodoroSettings.workMins * 60);
+  const [timerSubjectId, setTimerSubjectId] = useState(subjects[0]?.id || '');
+  const [timerTopic, setTimerTopic] = useState('');
+  const [completedPomodoros, setCompletedPomodoros] = useState(0);
+
+  const [manualSubjectId, setManualSubjectId] = useState(subjects[0]?.id || '');
+  const [manualTopic, setManualTopic] = useState('');
+  const [manualMode, setManualMode] = useState<'Deep Work' | 'Pomodoro'>('Deep Work');
+  const [manualMins, setManualMins] = useState(50);
+  const [manualRating, setManualRating] = useState<1 | 2 | 3 | 4 | 5>(4);
+  const [manualNotes, setManualNotes] = useState('');
+
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  const getPhaseMinutes = (p: TimerPhase) => {
+    if (p === 'work') return pomodoroSettings.workMins;
+    if (p === 'shortBreak') return pomodoroSettings.shortBreakMins;
+    return pomodoroSettings.longBreakMins;
+  };
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setRunning(false);
+          playGentleChime();
+          if (phaseRef.current === 'work') {
+            const now = new Date();
+            const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+              now.getMinutes()
+            ).padStart(2, '0')}`;
+            store.addSession({
+              date: todayKey(),
+              startTime: hhmm,
+              durationMinutes: pomodoroSettings.workMins,
+              mode: 'Pomodoro',
+              subjectId: timerSubjectId || subjects[0]?.id || '',
+              topic: timerTopic.trim() || 'Pomodoro Focus Interval',
+              focusRating: 4,
+            });
+            setCompletedPomodoros((c) => c + 1);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [running, pomodoroSettings.workMins, timerSubjectId, timerTopic, subjects, store]);
+
+  const switchPhase = (nextPhase: TimerPhase) => {
+    setRunning(false);
+    setPhase(nextPhase);
+    setSecondsLeft(getPhaseMinutes(nextPhase) * 60);
+  };
+
+  const applyPreset = (work: number, shortB: number, longB: number) => {
+    store.setPomodoroSettings({ workMins: work, shortBreakMins: shortB, longBreakMins: longB });
+    setRunning(false);
+    setPhase('work');
+    setSecondsLeft(work * 60);
+  };
+
+  const handleLogCurrentEarly = () => {
+    const total = getPhaseMinutes(phase) * 60;
+    const elapsedMins = Math.max(1, Math.round((total - secondsLeft) / 60));
+    if (phase === 'work') {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      store.addSession({
+        date: todayKey(),
+        startTime: hhmm,
+        durationMinutes: elapsedMins,
+        mode: 'Pomodoro',
+        subjectId: timerSubjectId || subjects[0]?.id || '',
+        topic: timerTopic.trim() || 'Pomodoro Focus Interval',
+        focusRating: 4,
+      });
+    }
+    setRunning(false);
+    setSecondsLeft(getPhaseMinutes(phase) * 60);
+  };
+
+  const handleManualAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualTopic.trim()) return;
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+    store.addSession({
+      date: selectedDate,
+      startTime: hhmm,
+      durationMinutes: manualMins,
+      mode: manualMode,
+      subjectId: manualSubjectId || subjects[0]?.id || '',
+      topic: manualTopic.trim(),
+      focusRating: manualRating,
+      notes: manualNotes.trim() || undefined,
+    });
+    setManualTopic('');
+    setManualNotes('');
+  };
+
+  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+  const ss = String(secondsLeft % 60).padStart(2, '0');
+
+  const streakDays = Array.from({ length: 28 }, (_, i) => addDays(today, i - 27));
+  const todayGoalPct = Math.min(
+    100,
+    Math.round((store.metrics.todayHours / Math.max(0.5, dailyStudyGoalHours)) * 100)
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Deep Work & Streak Summary Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="glass-wine-hero rounded-2xl px-5 py-4">
+          <div className="text-xs text-[#F5EBD0]/75">Deep Work Today</div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#F5EBD0]">
+            {store.metrics.todayHours.toFixed(1)}h
+          </div>
+          <div className="mt-2 h-1.5 bg-black/25 rounded-full overflow-hidden">
+            <div className="h-full bg-[#F5EBD0] rounded-full" style={{ width: `${todayGoalPct}%` }} />
+          </div>
+        </div>
+        <div className="glass-board rounded-2xl px-5 py-4">
+          <div className="text-xs text-[#1F1215]/60">This Week</div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#1F1215]">
+            {store.metrics.weekHours.toFixed(1)}h
+          </div>
+          <div className="mt-0.5 text-xs text-[#2D5F4E] font-medium">
+            Monthly total: {store.metrics.monthHours.toFixed(1)}h
+          </div>
+        </div>
+        <div className="glass-board rounded-2xl px-5 py-4">
+          <div className="flex items-center justify-between text-xs text-[#1F1215]/60">
+            <span>Daily Study Goal (hrs)</span>
+            <span className="font-mono font-semibold text-[#7F011F] tabular-nums">
+              {dailyStudyGoalHours.toFixed(1)}h
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0.5}
+            max={12}
+            step={0.5}
+            value={dailyStudyGoalHours}
+            onChange={(e) => store.setDailyStudyGoalHours(Number(e.target.value))}
+            className="mt-3 w-full accent-[#7F011F]"
+            aria-label="Daily study goal in hours"
+          />
+        </div>
+        <div className="glass-board rounded-2xl px-5 py-4">
+          <div className="flex items-center justify-between text-xs text-[#1F1215]/60">
+            <span className="inline-flex items-center gap-1">
+              <Flame className="h-3.5 w-3.5 text-[#7F011F]" />
+              Study Streak
+            </span>
+            <span className="font-mono text-[#2D5F4E]">Best: {store.metrics.longestStreak}d</span>
+          </div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#1F1215]">
+            {store.metrics.streak} days
+          </div>
+        </div>
+      </div>
+
+      {/* Timer + Manual Focus Logger */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Pomodoro Timer */}
+        <section className="xl:col-span-6 glass-board rounded-2xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-base font-semibold text-[#1F1215]">
+                Pomodoro Timer
+              </h3>
+              <p className="text-xs text-[#1F1215]/60">
+                25/5, 50/10, or custom intervals · Auto-logs completed focus blocks.
+              </p>
+            </div>
+            <div className="flex items-center gap-1 text-xs">
+              <button
+                type="button"
+                onClick={() => applyPreset(25, 5, 15)}
+                className={`px-2.5 py-1 rounded-lg border ${
+                  pomodoroSettings.workMins === 25
+                    ? 'bg-[#7F011F] text-[#F5EBD0] border-[#7F011F]'
+                    : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15'
+                }`}
+              >
+                25/5
+              </button>
+              <button
+                type="button"
+                onClick={() => applyPreset(50, 10, 20)}
+                className={`px-2.5 py-1 rounded-lg border ${
+                  pomodoroSettings.workMins === 50
+                    ? 'bg-[#7F011F] text-[#F5EBD0] border-[#7F011F]'
+                    : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15'
+                }`}
+              >
+                50/10
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-[#7F011F]/10 rounded-xl">
+            {(
+              [
+                { id: 'work', label: `Focus (${pomodoroSettings.workMins}m)` },
+                { id: 'shortBreak', label: `Short Break (${pomodoroSettings.shortBreakMins}m)` },
+                { id: 'longBreak', label: `Long Break (${pomodoroSettings.longBreakMins}m)` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => switchPhase(tab.id)}
+                className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  phase === tab.id
+                    ? 'bg-[#7F011F] text-[#F5EBD0] shadow-sm'
+                    : 'text-[#1F1215]/70 hover:text-[#7F011F]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Clock Display */}
+          <div className="py-7 glass-wine-hero rounded-2xl text-center space-y-4">
+            <div className="font-mono text-6xl font-bold tracking-tight tabular-nums text-[#F5EBD0]">
+              {mm}:{ss}
+            </div>
+            <div className="text-xs text-[#F5EBD0]/75">
+              Session #{completedPomodoros + 1} · {phase === 'work' ? 'Deep Focus' : 'Recovery Break'}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setRunning((r) => !r)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#7F011F] bg-[#F5EBD0] rounded-xl hover:bg-white transition-colors"
+              >
+                {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                {running ? 'Pause' : 'Start Timer'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRunning(false);
+                  setSecondsLeft(getPhaseMinutes(phase) * 60);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-[#F5EBD0] bg-white/10 border border-[#F5EBD0]/25 rounded-xl hover:bg-white/20"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+              </button>
+              {phase === 'work' && secondsLeft < getPhaseMinutes('work') * 60 && (
+                <button
+                  type="button"
+                  onClick={handleLogCurrentEarly}
+                  className="px-3.5 py-2.5 text-xs font-medium text-[#F5EBD0] bg-[#2D5F4E] rounded-xl hover:bg-[#21473A]"
+                >
+                  Complete & Log
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Subject</label>
+              <select
+                value={timerSubjectId}
+                onChange={(e) => setTimerSubjectId(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} · {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Focus Topic</label>
+              <input
+                type="text"
+                value={timerTopic}
+                onChange={(e) => setTimerTopic(e.target.value)}
+                placeholder="What are you working on?"
+                className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 pt-2 border-t border-[#7F011F]/10">
+            <div>
+              <label className="block text-[11px] text-[#1F1215]/60 mb-1">Custom Focus (m)</label>
+              <input
+                type="number"
+                min={5}
+                max={120}
+                value={pomodoroSettings.workMins}
+                onChange={(e) => {
+                  const val = Math.max(5, Number(e.target.value) || 25);
+                  store.setPomodoroSettings({ ...pomodoroSettings, workMins: val });
+                  if (phase === 'work' && !running) setSecondsLeft(val * 60);
+                }}
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#1F1215]/60 mb-1">Short Break (m)</label>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={pomodoroSettings.shortBreakMins}
+                onChange={(e) => {
+                  const val = Math.max(1, Number(e.target.value) || 5);
+                  store.setPomodoroSettings({ ...pomodoroSettings, shortBreakMins: val });
+                  if (phase === 'shortBreak' && !running) setSecondsLeft(val * 60);
+                }}
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#1F1215]/60 mb-1">Long Break (m)</label>
+              <input
+                type="number"
+                min={5}
+                max={60}
+                value={pomodoroSettings.longBreakMins}
+                onChange={(e) => {
+                  const val = Math.max(5, Number(e.target.value) || 15);
+                  store.setPomodoroSettings({ ...pomodoroSettings, longBreakMins: val });
+                  if (phase === 'longBreak' && !running) setSecondsLeft(val * 60);
+                }}
+                className="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Right: Manual Focus Session Tracker + 28-Day Streak Strip */}
+        <div className="xl:col-span-6 space-y-6">
+          <section className="glass-board rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-semibold text-[#1F1215]">
+                28-Day Study Consistency
+              </h3>
+              <span className="text-xs text-[#2D5F4E] font-medium">
+                Target: {dailyStudyGoalHours.toFixed(1)}h/day
+              </span>
+            </div>
+            <div className="grid grid-cols-14 gap-1.5">
+              {streakDays.map((day) => {
+                const mins = store.metrics.minsByDate.get(day) || 0;
+                const hrs = mins / 60;
+                let shade = 'bg-[#7F011F]/10';
+                if (hrs > 0 && hrs < 1.5) shade = 'bg-[#2D5F4E]/35';
+                else if (hrs >= 1.5 && hrs < 3.5) shade = 'bg-[#2D5F4E]/70';
+                else if (hrs >= 3.5) shade = 'bg-[#7F011F]';
+                return (
+                  <div
+                    key={day}
+                    title={`${formatReadableDate(day)}: ${hrs.toFixed(1)}h`}
+                    className={`h-6 rounded-[5px] ${shade} ${
+                      day === today ? 'ring-2 ring-[#7F011F] ring-offset-1 ring-offset-[#F5EBD0]' : ''
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-[#1F1215]/50">
+              <span>4 weeks ago</span>
+              <span>Today</span>
+            </div>
+          </section>
+
+          <section className="glass-board rounded-2xl p-5 space-y-4">
+            <h3 className="font-display text-base font-semibold text-[#1F1215]">
+              Log Focus Session
+            </h3>
+            <form onSubmit={handleManualAdd} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={manualSubjectId}
+                  onChange={(e) => setManualSubjectId(e.target.value)}
+                  className="px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+                >
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} · {s.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex gap-2">
+                  <select
+                    value={manualMode}
+                    onChange={(e) => setManualMode(e.target.value as 'Deep Work' | 'Pomodoro')}
+                    className="flex-1 px-2.5 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+                  >
+                    <option value="Deep Work">Deep Work</option>
+                    <option value="Pomodoro">Pomodoro</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={5}
+                    max={480}
+                    value={manualMins}
+                    onChange={(e) => setManualMins(Number(e.target.value))}
+                    className="w-24 px-2.5 py-2 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
+                    placeholder="Mins"
+                  />
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={manualTopic}
+                onChange={(e) => setManualTopic(e.target.value)}
+                placeholder="Topic or task completed..."
+                className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl focus:outline-none focus:border-[#7F011F]"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="text-[#1F1215]/70">Focus quality:</span>
+                  {([1, 2, 3, 4, 5] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setManualRating(r)}
+                      className={`w-7 h-7 font-mono rounded-lg border text-xs ${
+                        manualRating === r
+                          ? 'bg-[#2D5F4E] text-[#F5EBD0] border-[#2D5F4E]'
+                          : 'bg-white/75 text-[#1F1215]/70 border-[#7F011F]/15'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Record Session
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      {/* Pomodoro & Focus Session Log Table */}
+      <section className="glass-board rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#7F011F]/10 flex items-center justify-between">
+          <h3 className="font-display text-base font-semibold text-[#1F1215]">
+            Pomodoro & Focus Session Log
+          </h3>
+          <span className="text-xs font-mono text-[#2D5F4E] tabular-nums font-medium">
+            {sessions.length} sessions recorded
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#7F011F]/5 border-b border-[#7F011F]/10 text-[#1F1215]/70">
+                <th className="px-5 py-3 font-semibold">Date & Time</th>
+                <th className="px-4 py-3 font-semibold">Subject</th>
+                <th className="px-4 py-3 font-semibold">Topic</th>
+                <th className="px-4 py-3 font-semibold">Mode</th>
+                <th className="px-4 py-3 font-semibold text-right">Duration</th>
+                <th className="px-4 py-3 font-semibold text-right">Focus</th>
+                <th className="px-4 py-3 font-semibold text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#7F011F]/10">
+              {sessions.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-[#1F1215]/45">
+                    No study sessions logged yet. Start the Pomodoro timer or record a deep work session above.
+                  </td>
+                </tr>
+              ) : (
+                sessions.map((s) => {
+                  const subj = subjectMap.get(s.subjectId);
+                  return (
+                    <tr key={s.id} className="hover:bg-white/45">
+                      <td className="px-5 py-3 font-mono tabular-nums text-[#1F1215]/70 whitespace-nowrap">
+                        {formatReadableDate(s.date)} · {s.startTime}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {subj ? (
+                          <span className="inline-flex items-center gap-1.5 text-[#1F1215] font-medium">
+                            <span
+                              className="inline-block h-2 w-2 rounded-[2px]"
+                              style={{ backgroundColor: subj.color }}
+                            />
+                            {subj.code}
+                          </span>
+                        ) : (
+                          'General'
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-[#1F1215] font-medium">{s.topic}</td>
+                      <td className="px-4 py-3 text-[#2D5F4E] font-medium">{s.mode}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#1F1215]">
+                        {s.durationMinutes}m
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#7F011F] font-semibold">
+                        {s.focusRating}/5
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => store.deleteSession(s.id)}
+                          className="p-1 text-[#1F1215]/40 hover:text-[#7F011F]"
+                          aria-label="Delete session"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

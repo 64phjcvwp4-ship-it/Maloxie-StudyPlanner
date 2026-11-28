@@ -1,0 +1,6 @@
+{
+  "name": "Maloxie",
+  "description": "Maloxie Study Planner — Daily time-blocked schedules, Pomodoro focus sessions, academic & grade tracking, weekly reviews, and printable study sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

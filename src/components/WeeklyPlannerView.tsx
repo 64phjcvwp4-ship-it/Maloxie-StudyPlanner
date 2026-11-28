@@ -1,0 +1,452 @@
+import React, { useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  GripVertical,
+  Plus,
+  Printer,
+} from 'lucide-react';
+import { PlannerStore } from '../hooks/usePlannerStore';
+import { Priority } from '../types/planner';
+import {
+  addDays,
+  formatHourLabel,
+  formatReadableDate,
+  getMondayOfWeek,
+  getWeekDays,
+  todayKey,
+} from '../utils/dates';
+import { buildWeeklyPlannerTsv, copyTextToClipboard } from '../utils/sheets';
+
+interface WeeklyPlannerViewProps {
+  store: PlannerStore;
+  selectedDate: string;
+  onSelectDate: (date: string) => void;
+  onJumpToDaily: (date: string) => void;
+  onOpenPrint: (mode: 'daily' | 'weekly') => void;
+}
+
+export function WeeklyPlannerView({
+  store,
+  selectedDate,
+  onSelectDate,
+  onJumpToDaily,
+  onOpenPrint,
+}: WeeklyPlannerViewProps) {
+  const { subjects, tasks, timeBlocks, goals } = store.state;
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const monday = getMondayOfWeek(selectedDate);
+  const weekDays = getWeekDays(monday);
+  const today = todayKey();
+
+  const [subjectFilter, setSubjectFilter] = useState<string>('All');
+  const [dragDay, setDragDay] = useState<string | null>(null);
+  const [copiedWeek, setCopiedWeek] = useState(false);
+
+  const [quickTaskDay, setQuickTaskDay] = useState<string | null>(null);
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickSubject, setQuickSubject] = useState(subjects[0]?.id || '');
+  const [quickPriority, setQuickPriority] = useState<Priority>('Medium');
+
+  const unscheduledTasks = tasks.filter((t) => {
+    if (t.scheduledDate) return false;
+    if (subjectFilter !== 'All' && t.subjectId !== subjectFilter) return false;
+    return true;
+  });
+
+  const weeklyGoals = goals.filter((g) => g.scope === 'Weekly');
+
+  const handleCopyWeekForSheets = async () => {
+    const tsv = buildWeeklyPlannerTsv(monday, timeBlocks, tasks, subjects);
+    const ok = await copyTextToClipboard(tsv);
+    if (ok) {
+      setCopiedWeek(true);
+      setTimeout(() => setCopiedWeek(false), 2000);
+    }
+  };
+
+  const handleDropTaskOnDay = (e: React.DragEvent, dayKey: string) => {
+    e.preventDefault();
+    setDragDay(null);
+    const taskId = e.dataTransfer.getData('text/task-id');
+    const blockId = e.dataTransfer.getData('text/block-id');
+    if (taskId) {
+      store.updateTaskSchedule(taskId, dayKey);
+    } else if (blockId) {
+      const existing = timeBlocks.find((b) => b.id === blockId);
+      if (existing) {
+        store.moveTimeBlock(blockId, dayKey, existing.startHour);
+      }
+    }
+  };
+
+  const handleQuickAddTask = (e: React.FormEvent, dayKey: string) => {
+    e.preventDefault();
+    if (!quickTitle.trim()) return;
+    store.addTask({
+      title: quickTitle.trim(),
+      subjectId: quickSubject || subjects[0]?.id || '',
+      priority: quickPriority,
+      dueDate: dayKey,
+      scheduledDate: dayKey,
+      estimatedMinutes: 45,
+      completed: false,
+    });
+    setQuickTitle('');
+    setQuickTaskDay(null);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header Bar */}
+      <div className="glass-board rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center border border-[#7F011F]/15 rounded-xl bg-white/70">
+            <button
+              type="button"
+              onClick={() => onSelectDate(addDays(monday, -7))}
+              className="p-2 text-[#1F1215]/70 hover:text-[#7F011F]"
+              aria-label="Previous week"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectDate(todayKey())}
+              className="px-3 py-1.5 text-xs font-medium text-[#7F011F] border-x border-[#7F011F]/15 whitespace-nowrap"
+            >
+              This Week
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectDate(addDays(monday, 7))}
+              className="p-2 text-[#1F1215]/70 hover:text-[#7F011F]"
+              aria-label="Next week"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#1F1215]">
+              Week of {formatReadableDate(monday)}
+            </h2>
+            <p className="text-xs text-[#1F1215]/60">
+              Drag tasks or blocks across days, or copy the full week directly into Google Sheets.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={subjectFilter}
+            onChange={(e) => setSubjectFilter(e.target.value)}
+            className="px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+            aria-label="Filter week by subject"
+          >
+            <option value="All">All Subjects</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} · {s.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleCopyWeekForSheets}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2D5F4E] bg-white/80 border border-[#2D5F4E]/25 rounded-xl hover:bg-[#2D5F4E] hover:text-[#F5EBD0] transition-colors whitespace-nowrap shrink-0"
+          >
+            {copiedWeek ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copiedWeek ? 'Copied Week for Sheets' : 'Copy Week for Sheets'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenPrint('weekly')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-xl hover:bg-[#560015] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print Weekly Page
+          </button>
+        </div>
+      </div>
+
+      {/* Weekly Goals Strip */}
+      {weeklyGoals.length > 0 && (
+        <div className="glass-wine-hero rounded-2xl px-5 py-3.5 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <span className="text-xs font-semibold text-[#F5EBD0]">Weekly Goals:</span>
+          {weeklyGoals.map((g) => (
+            <label key={g.id} className="inline-flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={g.completed}
+                onChange={() => store.toggleGoal(g.id)}
+                className="h-3.5 w-3.5 rounded accent-[#F5EBD0]"
+              />
+              <span className={g.completed ? 'line-through text-[#F5EBD0]/50' : 'text-[#F5EBD0]'}>
+                {g.title}
+              </span>
+              <span className="font-mono text-[#F5EBD0]/75 tabular-nums">{g.progress}%</span>
+            </label>
+          ))}
+        </div>
+      )}
+
+      {/* Unscheduled Task Tray for Dragging */}
+      <div className="glass-board rounded-2xl px-5 py-4">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-display text-sm font-semibold text-[#1F1215]">
+            Unscheduled Task Backlog ({unscheduledTasks.length})
+          </h3>
+          <span className="text-xs text-[#1F1215]/50">Drag any item into a day column below</span>
+        </div>
+        {unscheduledTasks.length === 0 ? (
+          <p className="text-xs text-[#1F1215]/45">
+            All filtered tasks are assigned to days this week.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {unscheduledTasks.map((t) => {
+              const subj = subjectMap.get(t.subjectId);
+              return (
+                <div
+                  key={t.id}
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData('text/task-id', t.id)}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 glass-subcard rounded-xl text-xs cursor-grab active:cursor-grabbing hover:border-[#7F011F]/35"
+                >
+                  <GripVertical className="h-3.5 w-3.5 text-[#1F1215]/35" />
+                  {subj && (
+                    <span
+                      className="inline-block h-2 w-2 rounded-[2px]"
+                      style={{ backgroundColor: subj.color }}
+                    />
+                  )}
+                  <span className="font-medium text-[#1F1215]">{t.title}</span>
+                  <span className="text-[#1F1215]/40">·</span>
+                  <span className="text-[#7F011F] font-medium">{t.priority}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 7-Day Planner Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
+        {weekDays.map((day) => {
+          const isToday = day === today;
+          const isDrop = dragDay === day;
+          const dayBlocks = timeBlocks
+            .filter(
+              (b) =>
+                b.date === day &&
+                (subjectFilter === 'All' || b.subjectId === subjectFilter)
+            )
+            .sort((a, b) => a.startHour - b.startHour);
+
+          const dayTasks = tasks.filter(
+            (t) =>
+              t.scheduledDate === day &&
+              (subjectFilter === 'All' || t.subjectId === subjectFilter)
+          );
+
+          const dayStudyHours = ((store.metrics.minsByDate.get(day) || 0) / 60).toFixed(1);
+
+          return (
+            <motion.div
+              key={day}
+              whileHover={{ y: -2 }}
+              transition={{ duration: 0.15 }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragDay(day);
+              }}
+              onDragLeave={() => setDragDay(null)}
+              onDrop={(e) => handleDropTaskOnDay(e, day)}
+              className={`rounded-2xl flex flex-col min-h-[340px] transition-colors ${
+                isDrop
+                  ? 'glass-board ring-2 ring-[#7F011F] bg-[#7F011F]/10'
+                  : isToday
+                  ? 'glass-board ring-2 ring-[#7F011F]'
+                  : 'glass-board'
+              }`}
+            >
+              {/* Day Header */}
+              <div
+                className={`px-3.5 py-3 border-b flex items-center justify-between rounded-t-2xl ${
+                  isToday
+                    ? 'bg-[#7F011F] text-[#F5EBD0] border-[#7F011F]'
+                    : 'border-[#7F011F]/10'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onJumpToDaily(day)}
+                  className="text-left transition-colors"
+                >
+                  <div className={`text-xs font-semibold ${isToday ? 'text-[#F5EBD0]' : 'text-[#1F1215]'}`}>
+                    {formatReadableDate(day)}
+                  </div>
+                  <div
+                    className={`text-[11px] font-mono tabular-nums ${
+                      isToday ? 'text-[#F5EBD0]/80' : 'text-[#2D5F4E]'
+                    }`}
+                  >
+                    {isToday ? 'Today · ' : ''}
+                    {dayStudyHours}h logged
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickTaskDay(quickTaskDay === day ? null : day)}
+                  className={`p-1 rounded-lg ${
+                    isToday
+                      ? 'text-[#F5EBD0] hover:bg-white/15'
+                      : 'text-[#7F011F]/70 hover:text-[#7F011F] hover:bg-[#7F011F]/10'
+                  }`}
+                  aria-label={`Add task to ${day}`}
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Quick Add Form for Day */}
+              {quickTaskDay === day && (
+                <form
+                  onSubmit={(e) => handleQuickAddTask(e, day)}
+                  className="p-2.5 bg-[#F5EBD0]/70 border-b border-[#7F011F]/10 space-y-1.5"
+                >
+                  <input
+                    type="text"
+                    value={quickTitle}
+                    onChange={(e) => setQuickTitle(e.target.value)}
+                    placeholder="Task title..."
+                    className="w-full px-2 py-1.5 text-xs bg-white border border-[#7F011F]/15 rounded-lg"
+                    autoFocus
+                  />
+                  <div className="flex gap-1">
+                    <select
+                      value={quickSubject}
+                      onChange={(e) => setQuickSubject(e.target.value)}
+                      className="flex-1 px-1.5 py-1 text-[11px] bg-white border border-[#7F011F]/15 rounded-lg"
+                    >
+                      {subjects.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.code}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={quickPriority}
+                      onChange={(e) => setQuickPriority(e.target.value as Priority)}
+                      className="px-1.5 py-1 text-[11px] bg-white border border-[#7F011F]/15 rounded-lg"
+                    >
+                      <option value="High">High</option>
+                      <option value="Medium">Med</option>
+                      <option value="Low">Low</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-1 text-xs font-medium text-[#F5EBD0] bg-[#7F011F] rounded-lg hover:bg-[#560015]"
+                  >
+                    Add to Day
+                  </button>
+                </form>
+              )}
+
+              {/* Day Items */}
+              <div className="p-3 space-y-2 flex-1">
+                {dayBlocks.map((b) => {
+                  const subj = subjectMap.get(b.subjectId);
+                  return (
+                    <div
+                      key={b.id}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData('text/block-id', b.id)}
+                      className={`p-2.5 rounded-xl text-xs cursor-grab border ${
+                        b.isBreak
+                          ? 'bg-[#2D5F4E]/10 border-[#2D5F4E]/25'
+                          : 'glass-subcard'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px] text-[#7F011F] font-mono tabular-nums">
+                        <span>{formatHourLabel(b.startHour)}</span>
+                        <span>{b.durationHours}h</span>
+                      </div>
+                      <label className="mt-1 flex items-start gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={b.completed}
+                          onChange={() => store.toggleTimeBlock(b.id)}
+                          className="mt-0.5 h-3.5 w-3.5 rounded accent-[#2D5F4E] shrink-0"
+                        />
+                        <span className={b.completed ? 'line-through text-[#1F1215]/45' : 'font-medium text-[#1F1215]'}>
+                          {b.title}
+                        </span>
+                      </label>
+                      {subj && !b.isBreak && (
+                        <div className="mt-1 flex items-center gap-1 text-[11px] text-[#1F1215]/60">
+                          <span
+                            className="inline-block h-1.5 w-1.5 rounded-[2px]"
+                            style={{ backgroundColor: subj.color }}
+                          />
+                          <span>{subj.code}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {dayTasks.map((t) => {
+                  const subj = subjectMap.get(t.subjectId);
+                  return (
+                    <div
+                      key={t.id}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData('text/task-id', t.id)}
+                      className="p-2.5 glass-subcard rounded-xl text-xs cursor-grab"
+                    >
+                      <label className="flex items-start gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={t.completed}
+                          onChange={() => store.toggleTask(t.id)}
+                          className="mt-0.5 h-3.5 w-3.5 rounded accent-[#2D5F4E] shrink-0"
+                        />
+                        <span className={t.completed ? 'line-through text-[#1F1215]/45' : 'text-[#1F1215]'}>
+                          {t.title}
+                        </span>
+                      </label>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#1F1215]/60">
+                        <span className={t.priority === 'High' ? 'text-[#7F011F] font-semibold' : ''}>
+                          {t.priority}
+                        </span>
+                        {subj && (
+                          <>
+                            <span>·</span>
+                            <span>{subj.code}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {dayBlocks.length === 0 && dayTasks.length === 0 && (
+                  <div className="h-full min-h-[120px] flex items-center justify-center text-[11px] text-[#1F1215]/35 text-center px-2">
+                    Drop tasks here
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
