@@ -4,22 +4,21 @@
  */
 
 import React, { useState } from 'react';
-import { FileSpreadsheet, Menu, Printer, RotateCcw, Trash2 } from 'lucide-react';
+import { Cloud, LogIn, LogOut, Menu, RotateCcw, Trash2, User as UserIcon, X } from 'lucide-react';
 import Plasma from '@/components/Plasma';
-import { GlassSlabLogo } from '@/components/glass-slab-logo';
+import Crosshair from '@/components/Crosshair';
 import { SoapBubbleMaterial, SoapBubbleMenu } from '@/components/soap-bubble';
 import { BubbleButton, BubbleIconButton } from './components/BubbleButton';
 import { AcademicsView } from './components/AcademicsView';
-import { IntroSplash } from './components/IntroSplash';
 import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { PomodoroFocusView } from './components/PomodoroFocusView';
 import { PrintablePlanner } from './components/PrintablePlanner';
 import { ReviewMasteryView } from './components/ReviewMasteryView';
-import { SheetsModal } from './components/SheetsModal';
 import { Sidebar } from './components/Sidebar';
 import { TodayDailyView } from './components/TodayDailyView';
 import { WeeklyPlannerView } from './components/WeeklyPlannerView';
 import { WellnessProductivityView } from './components/WellnessProductivityView';
+import { useAuth } from './contexts/AuthContext';
 import { usePlannerStore } from './hooks/usePlannerStore';
 import { NavSection } from './types/planner';
 import { todayKey } from './utils/dates';
@@ -56,14 +55,13 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
 };
 
 export default function App() {
+  const { user, authReady, signingIn, authError, clearAuthError, signInWithGoogle, logOut } = useAuth();
   const store = usePlannerStore();
   const [activeSection, setActiveSection] = useState<NavSection>('daily');
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sheetsOpen, setSheetsOpen] = useState(false);
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'daily' | 'weekly'>('daily');
-  const [introPhase, setIntroPhase] = useState<'intro' | 'revealing' | 'done'>('intro');
 
   const meta = SECTION_META[activeSection];
 
@@ -103,13 +101,7 @@ export default function App() {
           />
         </div>
 
-        <div
-          className={`relative z-10 flex min-h-screen w-full transition-[opacity,transform,filter] duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            introPhase === 'intro'
-              ? 'opacity-0 scale-[0.988] blur-[3px] pointer-events-none'
-              : 'opacity-100 scale-100 blur-0'
-          }`}
-        >
+        <div className="relative z-10 flex min-h-screen w-full">
         <Sidebar
           activeSection={activeSection}
           onSelectSection={setActiveSection}
@@ -122,32 +114,24 @@ export default function App() {
 
         <div className="flex-1 min-w-0 flex flex-col p-3 sm:p-4 lg:p-5 gap-4">
           {/* Top Floating Glass Workspace Header */}
-          <header className="no-print sticky top-3 z-30 h-16 glass-board rounded-2xl px-4 sm:px-5 flex items-center justify-between gap-4">
+          <header className="no-print relative z-20 min-h-16 py-2.5 glass-board rounded-2xl px-4 sm:px-5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
-              <BubbleIconButton
-                tone="glass"
-                size="sm"
-                onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden -ml-1 text-[#7F011F]"
-                aria-label="Open navigation menu"
-              >
-                <Menu className="h-4 w-4" />
-              </BubbleIconButton>
-              <div className="h-9 w-11 rounded-xl bg-[#F5EBD0] border border-[#7F011F]/15 overflow-hidden lg:hidden shrink-0">
-                <GlassSlabLogo
-                  logo="/assets/maloxie-logo.png"
-                  aria-label="Maloxie"
-                  slabs={24}
-                  logoScale={0.84}
-                  colors={['#7F011F', '#A31336', '#2D5F4E']}
-                  backgroundColor="#F5EBD0"
-                  lightColor="#FFFFFF"
-                  ambient={0.08}
-                  exposure={1.2}
-                  reflectivity={0.6}
-                  samples={32}
-                />
+              <div className="lg:hidden shrink-0">
+                <BubbleIconButton
+                  tone="glass"
+                  size="sm"
+                  onClick={() => setMobileMenuOpen(true)}
+                  className="-ml-1 text-[#7F011F]"
+                  aria-label="Open navigation menu"
+                >
+                  <Menu className="h-4 w-4" />
+                </BubbleIconButton>
               </div>
+              <img
+                src="/assets/maloxie-logo.png"
+                alt="Maloxie"
+                className="h-7 w-auto object-contain lg:hidden shrink-0"
+              />
               <div className="min-w-0">
                 <h1 className="font-display text-sm sm:text-base font-bold text-[#1F1215] truncate">
                   {meta.title}
@@ -159,26 +143,63 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0 relative">
-              <BubbleButton
-                tone="sage"
-                size="sm"
-                onClick={() => setSheetsOpen(true)}
-                className="text-xs font-semibold"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Copy for Sheets</span>
-                <span className="sm:hidden">Sheets</span>
-              </BubbleButton>
+              {authReady && !user && (
+                <BubbleButton
+                  tone="wine"
+                  size="sm"
+                  disabled={signingIn}
+                  onClick={() => void signInWithGoogle()}
+                  className="text-xs font-semibold"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {signingIn ? 'Signing in...' : 'Sign in with Google'}
+                  </span>
+                  <span className="sm:hidden">{signingIn ? '...' : 'Sign In'}</span>
+                </BubbleButton>
+              )}
 
-              <BubbleButton
-                tone="wine"
-                size="sm"
-                onClick={() => handleOpenPrint(activeSection === 'weekly' ? 'weekly' : 'daily')}
-                className="text-xs font-semibold"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Print Sheet</span>
-              </BubbleButton>
+              {authReady && user && (
+                <SoapBubbleMenu
+                  align="end"
+                  tint="#FBF6E8"
+                  opacity={0.92}
+                  soapHighlightColor="#FFFFFF"
+                  soapShadeColor="#CBB894"
+                  className="text-xs text-[#1F1215]"
+                  triggerLabel={`Account menu for ${user.displayName || user.email || 'user'}`}
+                  label={
+                    <span className="inline-flex items-center gap-2">
+                      {user.photoURL ? (
+                        <img
+                          src={user.photoURL}
+                          alt={user.displayName || 'User avatar'}
+                          referrerPolicy="no-referrer"
+                          className="h-5 w-5 rounded-full object-cover"
+                        />
+                      ) : (
+                        <UserIcon className="h-3.5 w-3.5 text-[#7F011F]" />
+                      )}
+                      <span className="hidden sm:inline max-w-[130px] truncate font-semibold">
+                        {user.displayName || user.email}
+                      </span>
+                    </span>
+                  }
+                  items={[
+                    {
+                      label: user.email || 'Signed in with Google',
+                      icon: <Cloud className="h-3.5 w-3.5 text-[#2D5F4E]" />,
+                      disabled: true,
+                      onSelect: () => {},
+                    },
+                    {
+                      label: 'Sign Out',
+                      icon: <LogOut className="h-3.5 w-3.5 text-[#7F011F]" />,
+                      onSelect: () => void logOut(),
+                    },
+                  ]}
+                />
+              )}
 
               <SoapBubbleMenu
                 round
@@ -205,6 +226,20 @@ export default function App() {
               />
             </div>
           </header>
+
+          {authError && (
+            <div className="no-print glass-board rounded-xl px-4 py-2.5 border border-[#7F011F]/25 flex items-center justify-between gap-3 text-xs text-[#7F011F]">
+              <span>{authError}</span>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                className="p-1 hover:bg-[#7F011F]/10 rounded"
+                aria-label="Dismiss sign-in message"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
         {/* Main Viewport */}
         <main className="no-print flex-1 max-w-[1400px] w-full mx-auto">
@@ -259,14 +294,6 @@ export default function App() {
       </div>
       </div>
 
-      {/* Sheets Export Modal */}
-      <SheetsModal
-        open={sheetsOpen}
-        onClose={() => setSheetsOpen(false)}
-        store={store}
-        selectedDate={selectedDate}
-      />
-
       {/* Printable Daily / Weekly Sheets & Preview */}
       <PrintablePlanner
         mode={printMode}
@@ -277,12 +304,20 @@ export default function App() {
         onChangeMode={setPrintMode}
       />
 
-      {introPhase !== 'done' && (
-        <IntroSplash
-          onScatterStart={() => setIntroPhase('revealing')}
-          onComplete={() => setIntroPhase('done')}
-        />
-      )}
+      <Crosshair
+        color="#7F011F"
+        thickness={1}
+        opacity={0.48}
+        gap={10}
+        fade={0.65}
+        smoothing={0.3}
+        showCoordinates={false}
+        targetEffect="lock"
+        clickPulse={true}
+        hideCursor={false}
+        className="no-print"
+        style={undefined}
+      />
       </div>
     </SoapBubbleMaterial>
   );

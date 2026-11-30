@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Flame, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { CheckCircle2, Coffee, Flame, Pause, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
-import { BubbleButton } from './BubbleButton';
+import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import { addDays, formatReadableDate, todayKey } from '../utils/dates';
 
 interface PomodoroFocusViewProps {
@@ -43,6 +44,31 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
   const [timerTopic, setTimerTopic] = useState('');
   const [completedPomodoros, setCompletedPomodoros] = useState(0);
 
+  const [workDraft, setWorkDraft] = useState(String(pomodoroSettings.workMins));
+  const [shortBreakDraft, setShortBreakDraft] = useState(String(pomodoroSettings.shortBreakMins));
+  const [longBreakDraft, setLongBreakDraft] = useState(String(pomodoroSettings.longBreakMins));
+
+  useEffect(() => {
+    setWorkDraft(String(pomodoroSettings.workMins));
+  }, [pomodoroSettings.workMins]);
+
+  useEffect(() => {
+    setShortBreakDraft(String(pomodoroSettings.shortBreakMins));
+  }, [pomodoroSettings.shortBreakMins]);
+
+  useEffect(() => {
+    setLongBreakDraft(String(pomodoroSettings.longBreakMins));
+  }, [pomodoroSettings.longBreakMins]);
+
+  const [completionModal, setCompletionModal] = useState<{
+    finishedPhase: TimerPhase;
+    minutes: number;
+    subjectName: string;
+    subjectColor: string;
+    topic: string;
+    sessionCount: number;
+  } | null>(null);
+
   const [manualSubjectId, setManualSubjectId] = useState(subjects[0]?.id || '');
   const [manualTopic, setManualTopic] = useState('');
   const [manualMode, setManualMode] = useState<'Deep Work' | 'Pomodoro'>('Deep Work');
@@ -50,8 +76,9 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
   const [manualRating, setManualRating] = useState<1 | 2 | 3 | 4 | 5>(4);
   const [manualNotes, setManualNotes] = useState('');
 
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
+  const endAtRef = useRef<number | null>(null);
+  const secondsLeftRef = useRef(secondsLeft);
+  secondsLeftRef.current = secondsLeft;
 
   const getPhaseMinutes = (p: TimerPhase) => {
     if (p === 'work') return pomodoroSettings.workMins;
@@ -60,35 +87,70 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
   };
 
   useEffect(() => {
-    if (!running) return;
+    if (!running) {
+      endAtRef.current = null;
+      return;
+    }
+    endAtRef.current = Date.now() + secondsLeftRef.current * 1000;
     const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          playGentleChime();
-          if (phaseRef.current === 'work') {
-            const now = new Date();
-            const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
-              now.getMinutes()
-            ).padStart(2, '0')}`;
-            store.addSession({
-              date: todayKey(),
-              startTime: hhmm,
-              durationMinutes: pomodoroSettings.workMins,
-              mode: 'Pomodoro',
-              subjectId: timerSubjectId || subjects[0]?.id || '',
-              topic: timerTopic.trim() || 'Pomodoro Focus Interval',
-              focusRating: 4,
-            });
-            setCompletedPomodoros((c) => c + 1);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      if (endAtRef.current === null) return;
+      const remaining = Math.max(0, Math.ceil((endAtRef.current - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+    }, 250);
     return () => window.clearInterval(id);
-  }, [running, pomodoroSettings.workMins, timerSubjectId, timerTopic, subjects, store]);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running || secondsLeft > 0) return;
+    endAtRef.current = null;
+    setRunning(false);
+    playGentleChime();
+
+    const finishedPhase = phase;
+    const mins = getPhaseMinutes(finishedPhase);
+    const subj = subjectMap.get(timerSubjectId) || subjects[0];
+    const resolvedTopic = timerTopic.trim() || 'Pomodoro Focus Interval';
+    let nextCount = completedPomodoros;
+
+    if (finishedPhase === 'work') {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      store.addSession({
+        date: todayKey(),
+        startTime: hhmm,
+        durationMinutes: mins,
+        mode: 'Pomodoro',
+        subjectId: subj?.id || '',
+        topic: resolvedTopic,
+        focusRating: 4,
+      });
+      nextCount = completedPomodoros + 1;
+      setCompletedPomodoros(nextCount);
+    }
+
+    setCompletionModal({
+      finishedPhase,
+      minutes: mins,
+      subjectName: subj ? `${subj.code} · ${subj.name}` : 'General Study',
+      subjectColor: subj?.color || '#7F011F',
+      topic: resolvedTopic,
+      sessionCount: nextCount,
+    });
+  }, [running, secondsLeft]);
+
+  useEffect(() => {
+    if (!completionModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCompletionModal(null);
+        switchPhase('work');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [completionModal]);
 
   const switchPhase = (nextPhase: TimerPhase) => {
     setRunning(false);
@@ -275,7 +337,14 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
               <BubbleButton
                 tone="sand"
                 size="md"
-                onClick={() => setRunning((r) => !r)}
+                onClick={() => {
+                  if (!running && secondsLeft === 0) {
+                    const freshSeconds = getPhaseMinutes(phase) * 60;
+                    secondsLeftRef.current = freshSeconds;
+                    setSecondsLeft(freshSeconds);
+                  }
+                  setRunning((r) => !r);
+                }}
                 className="text-sm font-semibold"
               >
                 {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -338,13 +407,31 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
               <label className="block text-[11px] text-[#1F1215]/60 mb-1">Custom Focus (m)</label>
               <input
                 type="number"
-                min={5}
-                max={120}
-                value={pomodoroSettings.workMins}
+                inputMode="numeric"
+                min={1}
+                max={180}
+                value={workDraft}
                 onChange={(e) => {
-                  const val = Math.max(5, Number(e.target.value) || 25);
-                  store.setPomodoroSettings({ ...pomodoroSettings, workMins: val });
-                  if (phase === 'work' && !running) setSecondsLeft(val * 60);
+                  const raw = e.target.value;
+                  setWorkDraft(raw);
+                  if (raw.trim() === '') return;
+                  const parsed = Math.round(Number(raw));
+                  if (!Number.isFinite(parsed) || parsed < 1) return;
+                  const clamped = Math.min(180, parsed);
+                  store.setPomodoroSettings({ ...pomodoroSettings, workMins: clamped });
+                  if (phase === 'work' && !running) setSecondsLeft(clamped * 60);
+                }}
+                onBlur={() => {
+                  const parsed = Math.round(Number(workDraft));
+                  const clamped =
+                    workDraft.trim() === '' || !Number.isFinite(parsed) || parsed < 1
+                      ? pomodoroSettings.workMins
+                      : Math.min(180, parsed);
+                  setWorkDraft(String(clamped));
+                  if (clamped !== pomodoroSettings.workMins) {
+                    store.setPomodoroSettings({ ...pomodoroSettings, workMins: clamped });
+                  }
+                  if (phase === 'work' && !running) setSecondsLeft(clamped * 60);
                 }}
                 className="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
@@ -353,13 +440,31 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
               <label className="block text-[11px] text-[#1F1215]/60 mb-1">Short Break (m)</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
-                max={30}
-                value={pomodoroSettings.shortBreakMins}
+                max={60}
+                value={shortBreakDraft}
                 onChange={(e) => {
-                  const val = Math.max(1, Number(e.target.value) || 5);
-                  store.setPomodoroSettings({ ...pomodoroSettings, shortBreakMins: val });
-                  if (phase === 'shortBreak' && !running) setSecondsLeft(val * 60);
+                  const raw = e.target.value;
+                  setShortBreakDraft(raw);
+                  if (raw.trim() === '') return;
+                  const parsed = Math.round(Number(raw));
+                  if (!Number.isFinite(parsed) || parsed < 1) return;
+                  const clamped = Math.min(60, parsed);
+                  store.setPomodoroSettings({ ...pomodoroSettings, shortBreakMins: clamped });
+                  if (phase === 'shortBreak' && !running) setSecondsLeft(clamped * 60);
+                }}
+                onBlur={() => {
+                  const parsed = Math.round(Number(shortBreakDraft));
+                  const clamped =
+                    shortBreakDraft.trim() === '' || !Number.isFinite(parsed) || parsed < 1
+                      ? pomodoroSettings.shortBreakMins
+                      : Math.min(60, parsed);
+                  setShortBreakDraft(String(clamped));
+                  if (clamped !== pomodoroSettings.shortBreakMins) {
+                    store.setPomodoroSettings({ ...pomodoroSettings, shortBreakMins: clamped });
+                  }
+                  if (phase === 'shortBreak' && !running) setSecondsLeft(clamped * 60);
                 }}
                 className="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
@@ -368,13 +473,31 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
               <label className="block text-[11px] text-[#1F1215]/60 mb-1">Long Break (m)</label>
               <input
                 type="number"
-                min={5}
-                max={60}
-                value={pomodoroSettings.longBreakMins}
+                inputMode="numeric"
+                min={1}
+                max={90}
+                value={longBreakDraft}
                 onChange={(e) => {
-                  const val = Math.max(5, Number(e.target.value) || 15);
-                  store.setPomodoroSettings({ ...pomodoroSettings, longBreakMins: val });
-                  if (phase === 'longBreak' && !running) setSecondsLeft(val * 60);
+                  const raw = e.target.value;
+                  setLongBreakDraft(raw);
+                  if (raw.trim() === '') return;
+                  const parsed = Math.round(Number(raw));
+                  if (!Number.isFinite(parsed) || parsed < 1) return;
+                  const clamped = Math.min(90, parsed);
+                  store.setPomodoroSettings({ ...pomodoroSettings, longBreakMins: clamped });
+                  if (phase === 'longBreak' && !running) setSecondsLeft(clamped * 60);
+                }}
+                onBlur={() => {
+                  const parsed = Math.round(Number(longBreakDraft));
+                  const clamped =
+                    longBreakDraft.trim() === '' || !Number.isFinite(parsed) || parsed < 1
+                      ? pomodoroSettings.longBreakMins
+                      : Math.min(90, parsed);
+                  setLongBreakDraft(String(clamped));
+                  if (clamped !== pomodoroSettings.longBreakMins) {
+                    store.setPomodoroSettings({ ...pomodoroSettings, longBreakMins: clamped });
+                  }
+                  if (phase === 'longBreak' && !running) setSecondsLeft(clamped * 60);
                 }}
                 className="w-full px-2.5 py-1.5 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
@@ -574,6 +697,190 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
           </table>
         </div>
       </section>
+
+      {/* Timer Completion Pop-Up Modal */}
+      <AnimatePresence>
+        {completionModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 no-print flex items-center justify-center p-4 bg-[#1F1215]/55 backdrop-blur-sm"
+            onClick={() => {
+              setCompletionModal(null);
+              switchPhase(completionModal.finishedPhase === 'work' ? 'work' : 'work');
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="timer-complete-title"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-board rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-white/70"
+            >
+              <div
+                className={`px-6 py-5 flex items-start justify-between gap-4 ${
+                  completionModal.finishedPhase === 'work'
+                    ? 'glass-wine-hero'
+                    : 'bg-[#2D5F4E] text-[#F5EBD0]'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 p-2 rounded-xl bg-white/15 shrink-0">
+                    {completionModal.finishedPhase === 'work' ? (
+                      <CheckCircle2 className="h-5 w-5 text-[#F5EBD0]" />
+                    ) : (
+                      <Coffee className="h-5 w-5 text-[#F5EBD0]" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs font-mono text-[#F5EBD0]/80 tabular-nums">
+                      {completionModal.minutes} min interval finished
+                    </div>
+                    <h3
+                      id="timer-complete-title"
+                      className="font-display text-xl font-bold text-[#F5EBD0] mt-0.5"
+                    >
+                      {completionModal.finishedPhase === 'work'
+                        ? 'Focus Session Complete'
+                        : completionModal.finishedPhase === 'shortBreak'
+                        ? 'Short Break Complete'
+                        : 'Long Break Complete'}
+                    </h3>
+                  </div>
+                </div>
+                <BubbleIconButton
+                  tone="wine-glass"
+                  size="xs"
+                  onClick={() => {
+                    setCompletionModal(null);
+                    switchPhase('work');
+                  }}
+                  aria-label="Close timer completion popup"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </BubbleIconButton>
+              </div>
+
+              <div className="p-6 space-y-5">
+                {completionModal.finishedPhase === 'work' ? (
+                  <div className="space-y-3">
+                    <div className="glass-subcard rounded-xl p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#1F1215]/65">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#1F1215]">
+                          <span
+                            className="inline-block h-2 w-2 rounded-[2px]"
+                            style={{ backgroundColor: completionModal.subjectColor }}
+                          />
+                          {completionModal.subjectName}
+                        </span>
+                        <span className="font-mono tabular-nums text-[#2D5F4E] font-semibold">
+                          Session #{completionModal.sessionCount}
+                        </span>
+                      </div>
+                      <div className="text-sm font-semibold text-[#1F1215]">
+                        {completionModal.topic}
+                      </div>
+                      <div className="text-xs text-[#1F1215]/60">
+                        Automatically recorded to your study log and daily progress.
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                      <BubbleButton
+                        tone="glass"
+                        size="sm"
+                        onClick={() => {
+                          setCompletionModal(null);
+                          switchPhase('work');
+                        }}
+                        className="text-xs font-medium"
+                      >
+                        Dismiss
+                      </BubbleButton>
+                      <BubbleButton
+                        tone="wine"
+                        size="sm"
+                        onClick={() => {
+                          setCompletionModal(null);
+                          setPhase('work');
+                          setSecondsLeft(pomodoroSettings.workMins * 60);
+                          setRunning(true);
+                        }}
+                        className="text-xs font-semibold"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Focus Again ({pomodoroSettings.workMins}m)
+                      </BubbleButton>
+                      {(() => {
+                        const isLong = completionModal.sessionCount % 4 === 0;
+                        const nextBreakPhase: TimerPhase = isLong ? 'longBreak' : 'shortBreak';
+                        const breakMins = isLong
+                          ? pomodoroSettings.longBreakMins
+                          : pomodoroSettings.shortBreakMins;
+                        return (
+                          <BubbleButton
+                            tone="sage"
+                            size="sm"
+                            onClick={() => {
+                              setCompletionModal(null);
+                              setPhase(nextBreakPhase);
+                              setSecondsLeft(breakMins * 60);
+                              setRunning(true);
+                            }}
+                            className="text-xs font-semibold"
+                          >
+                            <Coffee className="h-3.5 w-3.5" />
+                            Start {isLong ? 'Long' : 'Short'} Break ({breakMins}m)
+                          </BubbleButton>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-sm text-[#1F1215]/80">
+                      Your recovery break is over. Ready to jump back into your next deep focus block?
+                    </p>
+                    <div className="flex flex-wrap items-center justify-end gap-2.5">
+                      <BubbleButton
+                        tone="glass"
+                        size="sm"
+                        onClick={() => {
+                          setCompletionModal(null);
+                          switchPhase('work');
+                        }}
+                        className="text-xs font-medium"
+                      >
+                        Dismiss
+                      </BubbleButton>
+                      <BubbleButton
+                        tone="wine"
+                        size="sm"
+                        onClick={() => {
+                          setCompletionModal(null);
+                          setPhase('work');
+                          setSecondsLeft(pomodoroSettings.workMins * 60);
+                          setRunning(true);
+                        }}
+                        className="text-xs font-semibold"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Start Focus ({pomodoroSettings.workMins}m)
+                      </BubbleButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

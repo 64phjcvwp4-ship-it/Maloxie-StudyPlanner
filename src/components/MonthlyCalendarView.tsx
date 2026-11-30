@@ -158,82 +158,86 @@ export function MonthlyCalendarView({
       {/* Calendar + Selected Day Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8 glass-board rounded-2xl overflow-hidden">
-          <div className="grid grid-cols-7 bg-[#7F011F] text-[#F5EBD0]">
-            {WEEKDAY_HEADERS.map((wd) => (
-              <div
-                key={wd}
-                className="px-3 py-2.5 text-xs font-semibold text-center"
-              >
-                {wd}
+          <div className="overflow-x-auto">
+            <div className="min-w-[580px]">
+              <div className="grid grid-cols-7 bg-[#7F011F] text-[#F5EBD0]">
+                {WEEKDAY_HEADERS.map((wd) => (
+                  <div
+                    key={wd}
+                    className="px-3 py-2.5 text-xs font-semibold text-center"
+                  >
+                    {wd}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          <div className="grid grid-cols-7 divide-x divide-y divide-[#7F011F]/10">
-            {gridDays.map((cell) => {
-              const isToday = cell.dateKey === today;
-              const isSelected = cell.dateKey === selectedDate;
-              const cellExams = exams.filter((e) => e.date === cell.dateKey);
-              const cellAsgns = assignments.filter((a) => a.dueDate === cell.dateKey);
-              const cellBlocks = timeBlocks.filter((b) => b.date === cell.dateKey && !b.isBreak);
-              const cellMins = store.metrics.minsByDate.get(cell.dateKey) || 0;
+              <div className="grid grid-cols-7 divide-x divide-y divide-[#7F011F]/10">
+                {gridDays.map((cell) => {
+                  const isToday = cell.dateKey === today;
+                  const isSelected = cell.dateKey === selectedDate;
+                  const cellExams = exams.filter((e) => e.date === cell.dateKey);
+                  const cellAsgns = assignments.filter((a) => a.dueDate === cell.dateKey);
+                  const cellBlocks = timeBlocks.filter((b) => b.date === cell.dateKey && !b.isBreak);
+                  const cellMins = store.metrics.minsByDate.get(cell.dateKey) || 0;
 
-              return (
-                <button
-                  key={cell.dateKey}
-                  type="button"
-                  onClick={() => onSelectDate(cell.dateKey)}
-                  className={`min-h-[88px] sm:min-h-[104px] p-2 text-left flex flex-col justify-between transition-colors ${
-                    !cell.inMonth ? 'bg-[#F5EBD0]/30 text-[#1F1215]/40' : 'bg-white/55 text-[#1F1215]'
-                  } ${
-                    isSelected
-                      ? 'ring-2 ring-inset ring-[#7F011F] bg-[#7F011F]/10'
-                      : 'hover:bg-white/80'
-                  }`}
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span
-                      className={`text-xs font-mono tabular-nums ${
-                        isToday
-                          ? 'px-1.5 py-0.5 bg-[#7F011F] text-[#F5EBD0] rounded-md font-semibold'
-                          : 'font-medium'
+                  return (
+                    <button
+                      key={cell.dateKey}
+                      type="button"
+                      onClick={() => onSelectDate(cell.dateKey)}
+                      className={`min-w-0 overflow-hidden min-h-[88px] sm:min-h-[104px] p-2 text-left flex flex-col justify-between transition-colors ${
+                        !cell.inMonth ? 'bg-[#F5EBD0]/30 text-[#1F1215]/40' : 'bg-white/55 text-[#1F1215]'
+                      } ${
+                        isSelected
+                          ? 'ring-2 ring-inset ring-[#7F011F] bg-[#7F011F]/10'
+                          : 'hover:bg-white/80'
                       }`}
                     >
-                      {cell.dayNum}
-                    </span>
-                    {cellMins > 0 && (
-                      <span className="text-[10px] font-mono tabular-nums text-[#2D5F4E] font-semibold">
-                        {(cellMins / 60).toFixed(1)}h
-                      </span>
-                    )}
-                  </div>
+                      <div className="flex items-center justify-between w-full gap-1">
+                        <span
+                          className={`text-xs font-mono tabular-nums ${
+                            isToday
+                              ? 'px-1.5 py-0.5 bg-[#7F011F] text-[#F5EBD0] rounded-md font-semibold'
+                              : 'font-medium'
+                          }`}
+                        >
+                          {cell.dayNum}
+                        </span>
+                        {cellMins > 0 && (
+                          <span className="text-[10px] font-mono tabular-nums text-[#2D5F4E] font-semibold">
+                            {(cellMins / 60).toFixed(1)}h
+                          </span>
+                        )}
+                      </div>
 
-                  <div className="space-y-1 w-full mt-1">
-                    {cellExams.map((ex) => (
-                      <div
-                        key={ex.id}
-                        className="text-[10px] font-semibold text-[#7F011F] truncate"
-                      >
-                        Exam: {ex.title}
+                      <div className="space-y-1 w-full min-w-0 mt-1">
+                        {cellExams.map((ex) => (
+                          <div
+                            key={ex.id}
+                            className="text-[10px] font-semibold text-[#7F011F] truncate"
+                          >
+                            Exam: {ex.title}
+                          </div>
+                        ))}
+                        {cellAsgns.slice(0, 2).map((a) => (
+                          <div
+                            key={a.id}
+                            className="text-[10px] text-[#9A5B13] truncate font-medium"
+                          >
+                            Due: {a.title}
+                          </div>
+                        ))}
+                        {cellBlocks.length > 0 && cellExams.length === 0 && cellAsgns.length === 0 && (
+                          <div className="text-[10px] text-[#1F1215]/55 font-mono truncate">
+                            {cellBlocks.length} {cellBlocks.length === 1 ? 'block' : 'blocks'}
+                          </div>
+                        )}
                       </div>
-                    ))}
-                    {cellAsgns.slice(0, 2).map((a) => (
-                      <div
-                        key={a.id}
-                        className="text-[10px] text-[#9A5B13] truncate font-medium"
-                      >
-                        Due: {a.title}
-                      </div>
-                    ))}
-                    {cellBlocks.length > 0 && cellExams.length === 0 && cellAsgns.length === 0 && (
-                      <div className="text-[10px] text-[#1F1215]/55 font-mono truncate">
-                        {cellBlocks.length} {cellBlocks.length === 1 ? 'block' : 'blocks'}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 

@@ -1,0 +1,202 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == userId && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPomodoroSettings(settings) {
+      return settings is map
+        && settings.keys().hasAll(['workMins', 'shortBreakMins', 'longBreakMins'])
+        && settings.keys().hasOnly(['workMins', 'shortBreakMins', 'longBreakMins'])
+        && settings.workMins is number && settings.workMins >= 1 && settings.workMins <= 180
+        && settings.shortBreakMins is number && settings.shortBreakMins >= 1 && settings.shortBreakMins <= 60
+        && settings.longBreakMins is number && settings.longBreakMins >= 1 && settings.longBreakMins <= 90;
+    }
+
+    function isValidBoundedMapList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function isValidPlannerState(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'subjects',
+          'tasks',
+          'timeBlocks',
+          'sessions',
+          'assignments',
+          'exams',
+          'grades',
+          'resources',
+          'dailyEntries',
+          'distractions',
+          'breaks',
+          'weeklyReviews',
+          'monthlyNotes',
+          'goals',
+          'wins',
+          'quotes',
+          'dailyStudyGoalHours',
+          'pomodoroSettings',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'subjects',
+          'tasks',
+          'timeBlocks',
+          'sessions',
+          'assignments',
+          'exams',
+          'grades',
+          'resources',
+          'dailyEntries',
+          'distractions',
+          'breaks',
+          'weeklyReviews',
+          'monthlyNotes',
+          'goals',
+          'wins',
+          'quotes',
+          'dailyStudyGoalHours',
+          'pomodoroSettings',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidBoundedMapList(data.subjects, 100)
+        && isValidBoundedMapList(data.tasks, 500)
+        && isValidBoundedMapList(data.timeBlocks, 500)
+        && isValidBoundedMapList(data.sessions, 1000)
+        && isValidBoundedMapList(data.assignments, 500)
+        && isValidBoundedMapList(data.exams, 200)
+        && isValidBoundedMapList(data.grades, 500)
+        && isValidBoundedMapList(data.resources, 500)
+        && data.dailyEntries is map && data.dailyEntries.size() <= 1000
+        && isValidBoundedMapList(data.distractions, 500)
+        && isValidBoundedMapList(data.breaks, 500)
+        && data.weeklyReviews is map && data.weeklyReviews.size() <= 200
+        && data.monthlyNotes is map && data.monthlyNotes.size() <= 120
+        && isValidBoundedMapList(data.goals, 200)
+        && isValidBoundedMapList(data.wins, 500)
+        && isValidBoundedMapList(data.quotes, 200)
+        && data.dailyStudyGoalHours is number && data.dailyStudyGoalHours >= 0.5 && data.dailyStudyGoalHours <= 16
+        && isValidPomodoroSettings(data.pomodoroSettings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. PII-Isolated Private User Profile
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isValidId(docId)
+        && docId == 'profile'
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(docId)
+        && docId == 'profile'
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isVerifiedUser() && isOwner(userId);
+    }
+
+    // 5. User-Owned Maloxie Planner Workspace State
+    match /users/{userId}/planner/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && docId == 'state' && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isValidId(docId)
+        && docId == 'state'
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidPlannerState(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(docId)
+        && docId == 'state'
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidPlannerState(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'subjects',
+          'tasks',
+          'timeBlocks',
+          'sessions',
+          'assignments',
+          'exams',
+          'grades',
+          'resources',
+          'dailyEntries',
+          'distractions',
+          'breaks',
+          'weeklyReviews',
+          'monthlyNotes',
+          'goals',
+          'wins',
+          'quotes',
+          'dailyStudyGoalHours',
+          'pomodoroSettings',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(docId) && docId == 'state' && isVerifiedUser() && isOwner(userId);
+    }
+  }
+}

@@ -4,6 +4,7 @@ import {
   Brain,
   Check,
   ChevronRight,
+  Info,
   Plus,
   Quote,
   RefreshCw,
@@ -85,7 +86,7 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
   const [newQuoteAuthor, setNewQuoteAuthor] = useState('');
   const [srTopic, setSrTopic] = useState('');
   const [srSubject, setSrSubject] = useState(subjects[0]?.id || '');
-  const [srConfirm, setSrConfirm] = useState(false);
+  const [srLastTopic, setSrLastTopic] = useState<string | null>(null);
 
   const activeQuote = quotes[quoteIndex % Math.max(1, quotes.length)];
 
@@ -128,10 +129,11 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
   const handleScheduleSpacedRep = (e: React.FormEvent) => {
     e.preventDefault();
     if (!srTopic.trim()) return;
-    store.scheduleSpacedRepetition(srTopic.trim(), srSubject || subjects[0]?.id || '', today);
+    const topic = srTopic.trim();
+    store.scheduleSpacedRepetition(topic, srSubject || subjects[0]?.id || '', today);
     setSrTopic('');
-    setSrConfirm(true);
-    setTimeout(() => setSrConfirm(false), 2500);
+    setSrLastTopic(topic);
+    setTimeout(() => setSrLastTopic(null), 5000);
   };
 
   const semesterGoals = goals.filter((g) => g.scope === 'Semester');
@@ -461,68 +463,130 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
 
       {/* Study Techniques Hub + Spaced Repetition Scheduler */}
       <section className="glass-board rounded-2xl p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#7F011F]/10 pb-4">
-          <div className="flex items-center gap-2.5">
-            <Brain className="h-5 w-5 text-[#7F011F]" />
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#7F011F]/10 pb-4">
+          <div className="flex items-start gap-2.5 max-w-md">
+            <Brain className="h-5 w-5 text-[#7F011F] mt-0.5 shrink-0" />
             <div>
               <h3 className="font-display text-base font-semibold text-[#1F1215]">
                 Evidence-Based Study Techniques
               </h3>
-              <p className="text-xs text-[#1F1215]/60">
-                Schedule spaced repetition reviews directly into your planner queue.
+              <p className="text-xs text-[#1F1215]/65">
+                Auto-schedule spaced reviews into your planner, then pick a technique below for each study block.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleScheduleSpacedRep} className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={srTopic}
-              onChange={(e) => setSrTopic(e.target.value)}
-              placeholder="Topic for 1-3-7-21 review..."
-              className="min-w-[200px] px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
-            />
-            <select
-              value={srSubject}
-              onChange={(e) => setSrSubject(e.target.value)}
-              className="px-2.5 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code}
-                </option>
-              ))}
-            </select>
+          <form onSubmit={handleScheduleSpacedRep} className="flex flex-wrap items-end gap-2.5">
+            <div>
+              <label className="block text-[11px] font-medium text-[#1F1215]/70 mb-1">
+                Topic to review
+              </label>
+              <input
+                type="text"
+                value={srTopic}
+                onChange={(e) => setSrTopic(e.target.value)}
+                placeholder="e.g., Organic Mechanisms..."
+                className="min-w-[200px] px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-[#1F1215]/70 mb-1">
+                Subject
+              </label>
+              <select
+                value={srSubject}
+                onChange={(e) => setSrSubject(e.target.value)}
+                className="px-2.5 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+                aria-label="Spaced review subject"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code}
+                  </option>
+                ))}
+              </select>
+            </div>
             <BubbleButton
               type="submit"
               tone="wine"
               size="sm"
-              className="text-xs font-semibold"
+              className="text-xs font-semibold shrink-0"
             >
-              {srConfirm ? <Check className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-              {srConfirm ? '4 Reviews Added' : 'Schedule Spaced Reviews'}
+              {srLastTopic ? <Check className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              {srLastTopic ? '4 Reviews Added' : 'Schedule Spaced Reviews'}
             </BubbleButton>
           </form>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {STUDY_TECHNIQUES.map((tech) => (
-            <div
-              key={tech.name}
-              className="p-4 glass-subcard rounded-xl space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="font-display text-sm font-semibold text-[#1F1215]">
-                  {tech.name}
-                </h4>
-                <span className="text-[11px] font-mono text-[#7F011F] font-medium">{tech.cadence}</span>
-              </div>
-              <p className="text-xs text-[#1F1215]/70 leading-relaxed">{tech.description}</p>
-              <div className="pt-1.5 text-[11px] text-[#2D5F4E] font-medium border-t border-[#7F011F]/10">
-                Action: {tech.howTo}
-              </div>
+        {srLastTopic && (
+          <div className="rounded-xl border border-[#2D5F4E]/30 bg-[#2D5F4E]/10 px-4 py-2.5 text-xs text-[#2D5F4E] font-medium flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0" />
+            <span>
+              Scheduled 4 review tasks for <strong>{srLastTopic}</strong> on Days +1, +3, +7, and +21 — view them in your Daily, Weekly, or Monthly Planner.
+            </span>
+          </div>
+        )}
+
+        {/* How to use this section */}
+        <div className="glass-subcard rounded-xl p-4 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#7F011F]">
+            <Info className="h-4 w-4 shrink-0" />
+            <span>How to use this section</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="flex items-start gap-2.5">
+              <span className="h-5 w-5 rounded-full bg-[#7F011F] text-[#F5EBD0] font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                1
+              </span>
+              <p className="text-[#1F1215]/75 leading-relaxed">
+                <strong className="text-[#1F1215]">Enter a topic &amp; subject above</strong> right after you finish learning new material in class or reading.
+              </p>
             </div>
-          ))}
+            <div className="flex items-start gap-2.5">
+              <span className="h-5 w-5 rounded-full bg-[#7F011F] text-[#F5EBD0] font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                2
+              </span>
+              <p className="text-[#1F1215]/75 leading-relaxed">
+                <strong className="text-[#1F1215]">Click Schedule Spaced Reviews</strong> to auto-create four 25-minute tasks (+1, +3, +7, and +21 days out) in your{' '}
+                <span className="text-[#2D5F4E] font-medium">Daily, Weekly &amp; Monthly Planners</span>.
+              </p>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <span className="h-5 w-5 rounded-full bg-[#7F011F] text-[#F5EBD0] font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                3
+              </span>
+              <p className="text-[#1F1215]/75 leading-relaxed">
+                <strong className="text-[#1F1215]">Use the 6 technique cards below</strong> as your playbook—pair your review blocks with Active Recall, Feynman, or Blurting instead of passive rereading.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#1F1215]/60">
+              Study Playbook · Pick a method for each session
+            </h4>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {STUDY_TECHNIQUES.map((tech) => (
+              <div
+                key={tech.name}
+                className="p-4 glass-subcard rounded-xl space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-display text-sm font-semibold text-[#1F1215]">
+                    {tech.name}
+                  </h4>
+                  <span className="text-[11px] font-mono text-[#7F011F] font-medium shrink-0">{tech.cadence}</span>
+                </div>
+                <p className="text-xs text-[#1F1215]/70 leading-relaxed">{tech.description}</p>
+                <div className="pt-1.5 text-[11px] text-[#2D5F4E] font-medium border-t border-[#7F011F]/10">
+                  Action: {tech.howTo}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
     </div>

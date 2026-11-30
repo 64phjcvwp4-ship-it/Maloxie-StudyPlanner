@@ -184,7 +184,7 @@ export function AcademicsView({ store }: AcademicsViewProps) {
   return (
     <div className="space-y-6">
       {/* Sub-navigation Tabs */}
-      <div className="glass-board rounded-2xl px-3 py-2.5 flex items-center gap-2 overflow-x-auto">
+      <div className="glass-board rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2.5">
         {tabs.map((t) => (
           <BubbleButton
             key={t.id}
@@ -203,9 +203,9 @@ export function AcademicsView({ store }: AcademicsViewProps) {
         <div className="space-y-6">
           <form
             onSubmit={handleAddSubject}
-            className="glass-board rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+            className="glass-board rounded-2xl p-5 flex flex-wrap items-end gap-3.5"
           >
-            <div className="sm:col-span-2">
+            <div className="w-28 shrink-0">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Course Code</label>
               <input
                 type="text"
@@ -215,7 +215,7 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 className="w-full px-3 py-2 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-4">
+            <div className="flex-1 min-w-[180px]">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Subject Name</label>
               <input
                 type="text"
@@ -225,7 +225,7 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="w-28 shrink-0">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Weekly Goal (h)</label>
               <input
                 type="number"
@@ -236,7 +236,7 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 className="w-full px-3 py-2 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="shrink-0">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Color</label>
               <div className="flex items-center gap-1.5 py-1.5">
                 {SUBJECT_COLORS.map((c) => (
@@ -244,7 +244,7 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                     key={c}
                     type="button"
                     onClick={() => setSubjColor(c)}
-                    className={`h-5 w-5 rounded-[5px] ${
+                    className={`h-5 w-5 rounded-[5px] shrink-0 ${
                       subjColor === c ? 'ring-2 ring-[#7F011F] ring-offset-1 ring-offset-[#F5EBD0]' : ''
                     }`}
                     style={{ backgroundColor: c }}
@@ -253,12 +253,12 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 ))}
               </div>
             </div>
-            <div className="sm:col-span-2">
+            <div className="shrink-0 ml-auto sm:ml-0">
               <BubbleButton
                 type="submit"
                 tone="wine"
                 size="sm"
-                className="w-full justify-center text-xs font-semibold"
+                className="text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Subject
@@ -436,19 +436,20 @@ export function AcademicsView({ store }: AcademicsViewProps) {
 
           <form
             onSubmit={handleAddAssignment}
-            className="px-5 py-3 bg-[#F5EBD0]/45 border-b border-[#7F011F]/10 grid grid-cols-1 sm:grid-cols-12 gap-2"
+            className="px-5 py-3.5 bg-[#F5EBD0]/45 border-b border-[#7F011F]/10 flex flex-wrap items-center gap-2.5"
           >
             <input
               type="text"
               value={asgnTitle}
               onChange={(e) => setAsgnTitle(e.target.value)}
               placeholder="Assignment title..."
-              className="sm:col-span-5 px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="flex-1 min-w-[200px] px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
             />
             <select
               value={asgnSubj}
               onChange={(e) => setAsgnSubj(e.target.value)}
-              className="sm:col-span-2 px-2 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="w-28 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              aria-label="Assignment subject"
             >
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -460,12 +461,14 @@ export function AcademicsView({ store }: AcademicsViewProps) {
               type="date"
               value={asgnDue}
               onChange={(e) => setAsgnDue(e.target.value)}
-              className="sm:col-span-2 px-2 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="w-36 shrink-0 px-2.5 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              aria-label="Assignment due date"
             />
             <select
               value={asgnPriority}
               onChange={(e) => setAsgnPriority(e.target.value as Priority)}
-              className="sm:col-span-1 px-2 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="w-24 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              aria-label="Assignment priority"
             >
               <option value="High">High</option>
               <option value="Medium">Med</option>
@@ -475,8 +478,9 @@ export function AcademicsView({ store }: AcademicsViewProps) {
               type="submit"
               tone="wine"
               size="sm"
-              className="sm:col-span-2 justify-center text-xs font-semibold"
+              className="shrink-0 text-xs font-semibold"
             >
+              <Plus className="h-3.5 w-3.5" />
               Add Assignment
             </BubbleButton>
           </form>
@@ -575,9 +579,9 @@ export function AcademicsView({ store }: AcademicsViewProps) {
         <div className="space-y-6">
           <form
             onSubmit={handleAddExam}
-            className="glass-board rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+            className="glass-board rounded-2xl p-5 flex flex-wrap items-end gap-3.5"
           >
-            <div className="sm:col-span-4">
+            <div className="flex-1 min-w-[180px]">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Exam / Test Name</label>
               <input
                 type="text"
@@ -587,12 +591,12 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="w-28 shrink-0">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Subject</label>
               <select
                 value={examSubj}
                 onChange={(e) => setExamSubj(e.target.value)}
-                className="w-full px-2 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
+                className="w-full px-2.5 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -601,16 +605,16 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 ))}
               </select>
             </div>
-            <div className="sm:col-span-2">
+            <div className="w-36 shrink-0">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Exam Date</label>
               <input
                 type="date"
                 value={examDate}
                 onChange={(e) => setExamDate(e.target.value)}
-                className="w-full px-2 py-2 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
+                className="w-full px-2.5 py-2 text-xs font-mono bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="w-36 sm:w-40 shrink-0">
               <label className="block text-xs font-medium text-[#1F1215]/70 mb-1">Location</label>
               <input
                 type="text"
@@ -620,13 +624,14 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               />
             </div>
-            <div className="sm:col-span-2">
+            <div className="shrink-0">
               <BubbleButton
                 type="submit"
                 tone="wine"
                 size="sm"
-                className="w-full justify-center text-xs font-semibold"
+                className="text-xs font-semibold"
               >
+                <Plus className="h-3.5 w-3.5" />
                 Add Exam
               </BubbleButton>
             </div>
@@ -767,12 +772,13 @@ export function AcademicsView({ store }: AcademicsViewProps) {
 
             <form
               onSubmit={handleAddGrade}
-              className="px-5 py-3 bg-[#F5EBD0]/45 border-b border-[#7F011F]/10 grid grid-cols-2 sm:grid-cols-12 gap-2"
+              className="px-5 py-3.5 bg-[#F5EBD0]/45 border-b border-[#7F011F]/10 flex flex-wrap items-center gap-2.5"
             >
               <select
                 value={grSubj}
                 onChange={(e) => setGrSubj(e.target.value)}
-                className="col-span-2 sm:col-span-2 px-2 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                className="w-28 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                aria-label="Grade subject"
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -785,21 +791,21 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 value={grTitle}
                 onChange={(e) => setGrTitle(e.target.value)}
                 placeholder="Assessment name..."
-                className="col-span-2 sm:col-span-4 px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                className="flex-1 min-w-[180px] px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
               />
               <input
                 type="text"
                 value={grCat}
                 onChange={(e) => setGrCat(e.target.value)}
                 placeholder="Category"
-                className="sm:col-span-1 px-2 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                className="w-24 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
               />
               <input
                 type="number"
                 min={0}
                 value={grScore}
                 onChange={(e) => setGrScore(Number(e.target.value))}
-                className="sm:col-span-1 px-2 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                className="w-18 shrink-0 px-2.5 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
                 title="Score"
               />
               <input
@@ -807,7 +813,7 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 min={1}
                 value={grMax}
                 onChange={(e) => setGrMax(Number(e.target.value))}
-                className="sm:col-span-1 px-2 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                className="w-18 shrink-0 px-2.5 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
                 title="Max Score"
               />
               <input
@@ -816,15 +822,16 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 max={100}
                 value={grWeight}
                 onChange={(e) => setGrWeight(Number(e.target.value))}
-                className="sm:col-span-1 px-2 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
+                className="w-18 shrink-0 px-2.5 py-2 text-xs font-mono bg-white/85 border border-[#7F011F]/15 rounded-xl"
                 title="Weight %"
               />
               <BubbleButton
                 type="submit"
                 tone="wine"
                 size="sm"
-                className="col-span-2 sm:col-span-2 justify-center text-xs font-semibold"
+                className="shrink-0 text-xs font-semibold"
               >
+                <Plus className="h-3.5 w-3.5" />
                 Add Grade
               </BubbleButton>
             </form>
@@ -894,19 +901,20 @@ export function AcademicsView({ store }: AcademicsViewProps) {
 
           <form
             onSubmit={handleAddResource}
-            className="px-5 py-3 bg-[#F5EBD0]/45 border-b border-[#7F011F]/10 grid grid-cols-1 sm:grid-cols-12 gap-2"
+            className="px-5 py-3.5 bg-[#F5EBD0]/45 border-b border-[#7F011F]/10 flex flex-wrap items-center gap-2.5"
           >
             <input
               type="text"
               value={resTitle}
               onChange={(e) => setResTitle(e.target.value)}
               placeholder="Book, paper, or video title..."
-              className="sm:col-span-4 px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="flex-1 min-w-[190px] px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
             />
             <select
               value={resSubj}
               onChange={(e) => setResSubj(e.target.value)}
-              className="sm:col-span-2 px-2 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="w-28 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              aria-label="Resource subject"
             >
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -917,7 +925,8 @@ export function AcademicsView({ store }: AcademicsViewProps) {
             <select
               value={resType}
               onChange={(e) => setResType(e.target.value as ResourceType)}
-              className="sm:col-span-1 px-2 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="w-24 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              aria-label="Resource type"
             >
               <option value="Book">Book</option>
               <option value="Paper">Paper</option>
@@ -929,14 +938,15 @@ export function AcademicsView({ store }: AcademicsViewProps) {
               value={resNote}
               onChange={(e) => setResNote(e.target.value)}
               placeholder="Chapter / Page note..."
-              className="sm:col-span-3 px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
+              className="flex-1 min-w-[160px] px-3 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
             />
             <BubbleButton
               type="submit"
               tone="wine"
               size="sm"
-              className="sm:col-span-2 justify-center text-xs font-semibold"
+              className="shrink-0 text-xs font-semibold"
             >
+              <Plus className="h-3.5 w-3.5" />
               Add Resource
             </BubbleButton>
           </form>

@@ -7,7 +7,6 @@ import {
   Copy,
   GripVertical,
   Plus,
-  Printer,
 } from 'lucide-react';
 import { PlannerStore } from '../hooks/usePlannerStore';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
@@ -167,16 +166,6 @@ export function WeeklyPlannerView({
             {copiedWeek ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copiedWeek ? 'Copied Week for Sheets' : 'Copy Week for Sheets'}
           </BubbleButton>
-
-          <BubbleButton
-            tone="wine"
-            size="sm"
-            onClick={() => onOpenPrint('weekly')}
-            className="text-xs font-semibold"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print Weekly Page
-          </BubbleButton>
         </div>
       </div>
 
@@ -242,7 +231,7 @@ export function WeeklyPlannerView({
       </div>
 
       {/* 7-Day Planner Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 gap-3.5">
         {weekDays.map((day) => {
           const isToday = day === today;
           const isDrop = dragDay === day;
@@ -273,7 +262,7 @@ export function WeeklyPlannerView({
               }}
               onDragLeave={() => setDragDay(null)}
               onDrop={(e) => handleDropTaskOnDay(e, day)}
-              className={`rounded-2xl flex flex-col min-h-[340px] transition-colors ${
+              className={`min-w-0 overflow-hidden rounded-2xl flex flex-col min-h-[320px] transition-colors ${
                 isDrop
                   ? 'glass-board ring-2 ring-[#7F011F] bg-[#7F011F]/10'
                   : isToday
@@ -283,7 +272,7 @@ export function WeeklyPlannerView({
             >
               {/* Day Header */}
               <div
-                className={`px-3.5 py-3 border-b flex items-center justify-between rounded-t-2xl ${
+                className={`px-3.5 py-3 border-b flex items-center justify-between gap-2 rounded-t-2xl ${
                   isToday
                     ? 'bg-[#7F011F] text-[#F5EBD0] border-[#7F011F]'
                     : 'border-[#7F011F]/10'
@@ -292,13 +281,13 @@ export function WeeklyPlannerView({
                 <button
                   type="button"
                   onClick={() => onJumpToDaily(day)}
-                  className="text-left transition-colors"
+                  className="min-w-0 flex-1 text-left transition-colors"
                 >
-                  <div className={`text-xs font-semibold ${isToday ? 'text-[#F5EBD0]' : 'text-[#1F1215]'}`}>
+                  <div className={`text-xs font-semibold truncate ${isToday ? 'text-[#F5EBD0]' : 'text-[#1F1215]'}`}>
                     {formatReadableDate(day)}
                   </div>
                   <div
-                    className={`text-[11px] font-mono tabular-nums ${
+                    className={`text-[11px] font-mono tabular-nums truncate ${
                       isToday ? 'text-[#F5EBD0]/80' : 'text-[#2D5F4E]'
                     }`}
                   >
@@ -365,7 +354,7 @@ export function WeeklyPlannerView({
               )}
 
               {/* Day Items */}
-              <div className="p-3 space-y-2 flex-1">
+              <div className="p-3 space-y-2 flex-1 min-w-0">
                 {dayBlocks.map((b) => {
                   const subj = subjectMap.get(b.subjectId);
                   return (
@@ -373,34 +362,38 @@ export function WeeklyPlannerView({
                       key={b.id}
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('text/block-id', b.id)}
-                      className={`p-2.5 rounded-xl text-xs cursor-grab border ${
+                      className={`p-2.5 rounded-xl text-xs cursor-grab border min-w-0 overflow-hidden ${
                         b.isBreak
                           ? 'bg-[#2D5F4E]/10 border-[#2D5F4E]/25'
                           : 'glass-subcard'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 text-[11px] text-[#7F011F] font-mono tabular-nums">
-                        <span>{formatHourLabel(b.startHour)}</span>
-                        <span>{b.durationHours}h</span>
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[#7F011F] font-mono tabular-nums">
+                        <span className="whitespace-nowrap">{formatHourLabel(b.startHour)}</span>
+                        <span className="whitespace-nowrap">{b.durationHours}h</span>
                       </div>
-                      <label className="mt-1 flex items-start gap-1.5 cursor-pointer">
+                      <label className="mt-1.5 flex items-start gap-2 cursor-pointer min-w-0">
                         <input
                           type="checkbox"
                           checked={b.completed}
                           onChange={() => store.toggleTimeBlock(b.id)}
                           className="mt-0.5 h-3.5 w-3.5 rounded accent-[#2D5F4E] shrink-0"
                         />
-                        <span className={b.completed ? 'line-through text-[#1F1215]/45' : 'font-medium text-[#1F1215]'}>
+                        <span
+                          className={`min-w-0 flex-1 break-words leading-snug ${
+                            b.completed ? 'line-through text-[#1F1215]/45' : 'font-medium text-[#1F1215]'
+                          }`}
+                        >
                           {b.title}
                         </span>
                       </label>
                       {subj && !b.isBreak && (
-                        <div className="mt-1 flex items-center gap-1 text-[11px] text-[#1F1215]/60">
+                        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#1F1215]/60 min-w-0">
                           <span
-                            className="inline-block h-1.5 w-1.5 rounded-[2px]"
+                            className="inline-block h-1.5 w-1.5 rounded-[2px] shrink-0"
                             style={{ backgroundColor: subj.color }}
                           />
-                          <span>{subj.code}</span>
+                          <span className="truncate">{subj.code}</span>
                         </div>
                       )}
                     </div>
@@ -414,27 +407,31 @@ export function WeeklyPlannerView({
                       key={t.id}
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('text/task-id', t.id)}
-                      className="p-2.5 glass-subcard rounded-xl text-xs cursor-grab"
+                      className="p-2.5 glass-subcard rounded-xl text-xs cursor-grab min-w-0 overflow-hidden"
                     >
-                      <label className="flex items-start gap-1.5 cursor-pointer">
+                      <label className="flex items-start gap-2 cursor-pointer min-w-0">
                         <input
                           type="checkbox"
                           checked={t.completed}
                           onChange={() => store.toggleTask(t.id)}
                           className="mt-0.5 h-3.5 w-3.5 rounded accent-[#2D5F4E] shrink-0"
                         />
-                        <span className={t.completed ? 'line-through text-[#1F1215]/45' : 'text-[#1F1215]'}>
+                        <span
+                          className={`min-w-0 flex-1 break-words leading-snug ${
+                            t.completed ? 'line-through text-[#1F1215]/45' : 'text-[#1F1215]'
+                          }`}
+                        >
                           {t.title}
                         </span>
                       </label>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#1F1215]/60">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#1F1215]/60">
                         <span className={t.priority === 'High' ? 'text-[#7F011F] font-semibold' : ''}>
                           {t.priority}
                         </span>
                         {subj && (
                           <>
                             <span>·</span>
-                            <span>{subj.code}</span>
+                            <span className="whitespace-nowrap">{subj.code}</span>
                           </>
                         )}
                       </div>
