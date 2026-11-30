@@ -26,7 +26,7 @@ interface AuthContextValue {
   signingIn: boolean;
   authError: string | null;
   clearAuthError: () => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => Promise<boolean>;
   logOut: () => Promise<void>;
 }
 
@@ -101,11 +101,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (): Promise<boolean> => {
     setAuthError(null);
     setSigningIn(true);
     try {
       await signInWithPopup(auth, googleProvider);
+      return true;
     } catch (error: unknown) {
       const code =
         typeof error === 'object' && error !== null && 'code' in error
@@ -120,6 +121,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
           error instanceof Error ? error.message : 'Unable to sign in with Google right now.'
         );
       }
+      return false;
     } finally {
       setSigningIn(false);
     }

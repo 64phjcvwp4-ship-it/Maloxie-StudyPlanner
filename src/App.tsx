@@ -4,12 +4,14 @@
  */
 
 import React, { useState } from 'react';
-import { Cloud, LogIn, LogOut, Menu, RotateCcw, Trash2, User as UserIcon, X } from 'lucide-react';
+import { Bot, LogIn, LogOut, Menu, RotateCcw, Trash2, User as UserIcon, X } from 'lucide-react';
 import Plasma from '@/components/Plasma';
 import Crosshair from '@/components/Crosshair';
 import { SoapBubbleMaterial, SoapBubbleMenu } from '@/components/soap-bubble';
 import { BubbleButton, BubbleIconButton } from './components/BubbleButton';
 import { AcademicsView } from './components/AcademicsView';
+import { IntroSplash } from './components/IntroSplash';
+import { MaloxieAIView } from './components/MaloxieAIView';
 import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { PomodoroFocusView } from './components/PomodoroFocusView';
 import { PrintablePlanner } from './components/PrintablePlanner';
@@ -52,6 +54,10 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
     title: 'Goals, Review & Study Methods',
     subtitle: 'Semester & weekly goals, weekly reflection, wins, quotes, and study techniques',
   },
+  ai: {
+    title: 'Maloxie AI Study Assistant',
+    subtitle: 'Built-in study coach powered by your live tasks, deadlines, grades, and focus data',
+  },
 };
 
 export default function App() {
@@ -62,6 +68,7 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'daily' | 'weekly'>('daily');
+  const [showIntro, setShowIntro] = useState(true);
 
   const meta = SECTION_META[activeSection];
 
@@ -83,6 +90,7 @@ export default function App() {
       bevel={13}
     >
       <div data-theme="light" className="relative min-h-screen flex text-[#1F1215]">
+        {showIntro && <IntroSplash onComplete={() => setShowIntro(false)} />}
         {/* Plasma Background */}
         <div className="fixed inset-0 z-0 pointer-events-none no-print overflow-hidden">
           <Plasma
@@ -143,6 +151,18 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0 relative">
+              {activeSection !== 'ai' && (
+                <BubbleButton
+                  tone="glass"
+                  size="sm"
+                  onClick={() => setActiveSection('ai')}
+                  className="text-xs font-semibold text-[#7F011F]"
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Maloxie AI</span>
+                </BubbleButton>
+              )}
+
               {authReady && !user && (
                 <BubbleButton
                   tone="wine"
@@ -188,7 +208,7 @@ export default function App() {
                   items={[
                     {
                       label: user.email || 'Signed in with Google',
-                      icon: <Cloud className="h-3.5 w-3.5 text-[#2D5F4E]" />,
+                      icon: <UserIcon className="h-3.5 w-3.5 text-[#2D5F4E]" />,
                       disabled: true,
                       onSelect: () => {},
                     },
@@ -289,6 +309,14 @@ export default function App() {
 
           {activeSection === 'review' && (
             <ReviewMasteryView store={store} selectedDate={selectedDate} />
+          )}
+
+          {activeSection === 'ai' && (
+            <MaloxieAIView
+              store={store}
+              selectedDate={selectedDate}
+              onNavigate={setActiveSection}
+            />
           )}
         </main>
       </div>

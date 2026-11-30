@@ -202,4 +202,5 @@ export type NavSection =
   | 'sessions'
   | 'wellness'
   | 'academics'
-  | 'review';
+  | 'review'
+  | 'ai';

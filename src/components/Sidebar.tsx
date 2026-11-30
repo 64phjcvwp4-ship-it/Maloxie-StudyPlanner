@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BookOpen,
+  Bot,
   Calendar,
   CalendarDays,
   Clock,
@@ -53,6 +54,10 @@ const NAV_GROUPS: {
   {
     heading: 'Review & Mastery',
     items: [{ id: 'review', label: 'Goals, Review & Methods', icon: Sparkles }],
+  },
+  {
+    heading: 'Assistant',
+    items: [{ id: 'ai', label: 'Maloxie AI', icon: Bot }],
   },
 ];
 
