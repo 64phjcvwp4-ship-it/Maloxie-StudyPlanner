@@ -1,11 +1,11 @@
 {
-  "projectId": "gen-lang-client-0424350410",
-  "appId": "1:666088078878:web:b55c1b9f7eadb66ea9380f",
-  "apiKey": "AIzaSyA8LrbpNkromuqf47RV4wrw2Gtd8EyrGyk",
-  "authDomain": "gen-lang-client-0424350410.firebaseapp.com",
-  "storageBucket": "gen-lang-client-0424350410.firebasestorage.app",
-  "messagingSenderId": "666088078878",
-  "measurementId": "",
-  "oAuthClientId": "666088078878-9q1gup7jijb0i0vlemfttmpse539j5gh.apps.googleusercontent.com",
+  "projectId": "maloxie-study",
+  "appId": "1:246144879434:web:27b81fbd1137d19d0e0fb3",
+  "apiKey": "AIzaSyDwtdnoItknVhxAWfyUdUxmiecjrY5jm-M",
+  "authDomain": "maloxie-study.firebaseapp.com",
+  "storageBucket": "maloxie-study.firebasestorage.app",
+  "messagingSenderId": "246144879434",
+  "measurementId": "G-W5E6CDYVZZ",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }
