@@ -1,22 +1,35 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, Coffee, Flame, Pause, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { Bell, BellOff, CheckCircle2, Coffee, Flame, Pause, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
+import { HabitRemindersController } from '../hooks/useHabitReminders';
 import { PlannerStore } from '../hooks/usePlannerStore';
+import { sendBrowserNotification } from '../utils/notifications';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import { addDays, formatReadableDate, todayKey } from '../utils/dates';
 
 interface PomodoroFocusViewProps {
   store: PlannerStore;
   selectedDate: string;
+  reminders?: HabitRemindersController;
+  onOpenReminders?: () => void;
 }
 
 type TimerPhase = 'work' | 'shortBreak' | 'longBreak';
+
+let sharedAudioCtx: AudioContext | null = null;
 
 function playGentleChime() {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    const ctx = sharedAudioCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -25,6 +38,10 @@ function playGentleChime() {
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.8);
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.start();
     osc.stop(ctx.currentTime + 0.8);
   } catch {
@@ -32,9 +49,15 @@ function playGentleChime() {
   }
 }
 
-export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProps) {
+export function PomodoroFocusView({
+  store,
+  selectedDate,
+  reminders,
+  onOpenReminders,
+}: PomodoroFocusViewProps) {
+  const { t } = useLanguage();
   const { subjects, sessions, pomodoroSettings, dailyStudyGoalHours } = store.state;
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
   const today = todayKey();
 
   const [phase, setPhase] = useState<TimerPhase>('work');
@@ -75,6 +98,16 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
   const [manualMins, setManualMins] = useState(50);
   const [manualRating, setManualRating] = useState<1 | 2 | 3 | 4 | 5>(4);
   const [manualNotes, setManualNotes] = useState('');
+
+  useEffect(() => {
+    const firstId = subjects[0]?.id || '';
+    if (!subjects.some((s) => s.id === timerSubjectId)) {
+      setTimerSubjectId(firstId);
+    }
+    if (!subjects.some((s) => s.id === manualSubjectId)) {
+      setManualSubjectId(firstId);
+    }
+  }, [subjects, timerSubjectId, manualSubjectId]);
 
   const endAtRef = useRef<number | null>(null);
   const secondsLeftRef = useRef(secondsLeft);
@@ -128,6 +161,26 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
       });
       nextCount = completedPomodoros + 1;
       setCompletedPomodoros(nextCount);
+    }
+
+    const alertsEnabled = reminders ? reminders.settings.timerAlertsEnabled : true;
+    if (alertsEnabled) {
+      const subjectLabel = subj ? `${subj.code} · ${subj.name}` : 'General Study';
+      const notifTitle =
+        finishedPhase === 'work'
+          ? `Focus Session Complete (${mins}m)`
+          : finishedPhase === 'shortBreak'
+          ? `Short Break Complete (${mins}m)`
+          : `Long Break Complete (${mins}m)`;
+      const notifBody =
+        finishedPhase === 'work'
+          ? `${subjectLabel} — ${resolvedTopic}. Logged to your daily progress.`
+          : 'Break time is up. Ready for your next focus sprint?';
+      void sendBrowserNotification({
+        title: notifTitle,
+        body: notifBody,
+        tag: 'maloxie-pomodoro',
+      });
     }
 
     setCompletionModal({
@@ -284,7 +337,29 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
                 25/5, 50/10, or custom intervals · Auto-logs completed focus blocks.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {reminders && (
+                <BubbleButton
+                  tone={reminders.settings.timerAlertsEnabled ? 'sage' : 'glass'}
+                  size="xs"
+                  onClick={() => {
+                    if (onOpenReminders && reminders.permission !== 'granted') {
+                      onOpenReminders();
+                    } else {
+                      void reminders.toggleTimerAlerts(!reminders.settings.timerAlertsEnabled);
+                    }
+                  }}
+                  className="text-xs font-medium"
+                  aria-label="Toggle Pomodoro timer notifications"
+                >
+                  {reminders.settings.timerAlertsEnabled ? (
+                    <Bell className="h-3.5 w-3.5" />
+                  ) : (
+                    <BellOff className="h-3.5 w-3.5" />
+                  )}
+                  <span>{reminders.settings.timerAlertsEnabled ? 'Alerts On' : 'Alerts Off'}</span>
+                </BubbleButton>
+              )}
               <BubbleButton
                 tone={pomodoroSettings.workMins === 25 ? 'wine' : 'glass'}
                 size="xs"
@@ -383,11 +458,15 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
                 onChange={(e) => setTimerSubjectId(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} · {s.name}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value="">{t.examples.generalSubject}</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} · {s.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -552,11 +631,15 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
                   onChange={(e) => setManualSubjectId(e.target.value)}
                   className="px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
                 >
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.code} · {s.name}
-                    </option>
-                  ))}
+                  {subjects.length === 0 ? (
+                    <option value="">{t.examples.generalSubject}</option>
+                  ) : (
+                    subjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.code} · {s.name}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <div className="flex gap-2">
                   <select
@@ -709,7 +792,7 @@ export function PomodoroFocusView({ store, selectedDate }: PomodoroFocusViewProp
             className="fixed inset-0 z-50 no-print flex items-center justify-center p-4 bg-[#1F1215]/55 backdrop-blur-sm"
             onClick={() => {
               setCompletionModal(null);
-              switchPhase(completionModal.finishedPhase === 'work' ? 'work' : 'work');
+              switchPhase('work');
             }}
             role="dialog"
             aria-modal="true"

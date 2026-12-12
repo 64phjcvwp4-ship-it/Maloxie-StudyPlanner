@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -6,6 +6,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
 import { PlannerStore } from '../hooks/usePlannerStore';
 import { BubbleButton } from './BubbleButton';
 import {
@@ -38,9 +39,10 @@ const SUBJECT_COLORS = [
 ];
 
 export function AcademicsView({ store }: AcademicsViewProps) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<AcademicTab>('subjects');
   const { subjects, assignments, exams, grades, resources } = store.state;
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
   const today = todayKey();
 
   const [subjName, setSubjName] = useState('');
@@ -74,6 +76,24 @@ export function AcademicsView({ store }: AcademicsViewProps) {
   const [resType, setResType] = useState<ResourceType>('Book');
   const [resNote, setResNote] = useState('');
   const [resUrl, setResUrl] = useState('');
+
+  const asgnCopyTimerRef = useRef<number | null>(null);
+  const gradesCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (asgnCopyTimerRef.current !== null) window.clearTimeout(asgnCopyTimerRef.current);
+      if (gradesCopyTimerRef.current !== null) window.clearTimeout(gradesCopyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const firstId = subjects[0]?.id || '';
+    if (!subjects.some((s) => s.id === asgnSubj)) setAsgnSubj(firstId);
+    if (!subjects.some((s) => s.id === examSubj)) setExamSubj(firstId);
+    if (!subjects.some((s) => s.id === grSubj)) setGrSubj(firstId);
+    if (!subjects.some((s) => s.id === resSubj)) setResSubj(firstId);
+  }, [subjects, asgnSubj, examSubj, grSubj, resSubj]);
 
   const subjectAverages = useMemo(() => {
     return subjects.map((s) => {
@@ -266,8 +286,53 @@ export function AcademicsView({ store }: AcademicsViewProps) {
             </div>
           </form>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {subjects.map((s) => {
+          {subjects.length === 0 ? (
+            <div className="space-y-4">
+              <div className="glass-board rounded-2xl p-5 border border-dashed border-[#7F011F]/25 space-y-4 opacity-90">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-3 w-3 rounded-[3px] bg-[#7F011F]" />
+                      <span className="font-mono text-xs font-semibold text-[#7F011F]">
+                        {t.examples.subjectsEmptyCode}
+                      </span>
+                      <span className="text-[#1F1215]/30">·</span>
+                      <span className="text-xs text-[#2D5F4E] font-mono tabular-nums font-medium">
+                        {t.examples.subjectsEmptyGoal}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 font-display text-base font-semibold text-[#1F1215]">
+                      {t.examples.subjectsEmptyName}
+                    </h3>
+                  </div>
+                  <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-[#7F011F]/10 text-[#7F011F] shrink-0">
+                    {t.examples.badge}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-[#1F1215]/60">Topic Mastery</span>
+                    <span className="font-mono tabular-nums text-[#1F1215]">1/3 mastered (33%)</span>
+                  </div>
+                  <div className="h-1.5 bg-[#7F011F]/10 rounded-full overflow-hidden">
+                    <div className="h-full rounded-full bg-[#7F011F]" style={{ width: '33%' }} />
+                  </div>
+                </div>
+
+                <div className="py-2.5 px-3 rounded-xl border border-dashed border-[#7F011F]/20 bg-white/45 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#1F1215]/80 font-medium">{t.examples.subjectsEmptyTopic}</span>
+                  <span className="px-2 py-0.5 text-[11px] rounded-lg bg-white/80 border border-[#7F011F]/15 text-[#9A5B13]">
+                    In Progress
+                  </span>
+                </div>
+
+                <p className="text-xs text-[#1F1215]/65">{t.examples.subjectsHint}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {subjects.map((s) => {
               const mastered = s.topics.filter((t) => t.status === 'Mastered').length;
               const pct = s.topics.length > 0 ? Math.round((mastered / s.topics.length) * 100) : 0;
               return (
@@ -384,7 +449,8 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 </section>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -423,7 +489,8 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                   );
                   if (ok) {
                     setCopiedAsgn(true);
-                    setTimeout(() => setCopiedAsgn(false), 2000);
+                    if (asgnCopyTimerRef.current !== null) window.clearTimeout(asgnCopyTimerRef.current);
+                    asgnCopyTimerRef.current = window.setTimeout(() => setCopiedAsgn(false), 2000);
                   }
                 }}
                 className="text-xs font-semibold"
@@ -451,11 +518,15 @@ export function AcademicsView({ store }: AcademicsViewProps) {
               className="w-28 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
               aria-label="Assignment subject"
             >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">{t.examples.generalSubject}</option>
+              ) : (
+                subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code}
+                  </option>
+                ))
+              )}
             </select>
             <input
               type="date"
@@ -498,9 +569,37 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#7F011F]/10">
-                {assignments
-                  .filter((a) => asgnFilter === 'All' || a.status === asgnFilter)
-                  .map((a) => {
+                {assignments.length === 0 ? (
+                  <>
+                    <tr className="bg-white/35 opacity-80">
+                      <td className="px-5 py-3 font-medium text-[#1F1215]/80">
+                        <div className="flex items-center gap-2">
+                          <span className="px-1.5 py-0.5 rounded bg-[#7F011F]/10 text-[#7F011F] font-mono text-[10px] uppercase">
+                            {t.examples.badge}
+                          </span>
+                          <span>{t.examples.assignmentsEmptyTitle}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[#7F011F]/80">
+                        {t.examples.subjectsEmptyCode}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap text-[#1F1215]/65">
+                        {formatReadableDate(today)} (Today)
+                      </td>
+                      <td className="px-4 py-3 text-[#7F011F] font-semibold">High</td>
+                      <td className="px-4 py-3 text-[#1F1215]/70">Todo</td>
+                      <td className="px-4 py-3 text-right text-[#1F1215]/40 font-mono">—</td>
+                    </tr>
+                    <tr>
+                      <td colSpan={6} className="px-5 py-3 text-xs text-[#1F1215]/60">
+                        {t.examples.assignmentsHint}
+                      </td>
+                    </tr>
+                  </>
+                ) : (
+                  assignments
+                    .filter((a) => asgnFilter === 'All' || a.status === asgnFilter)
+                    .map((a) => {
                     const subj = subjectMap.get(a.subjectId);
                     const daysLeft = daysUntil(a.dueDate);
                     return (
@@ -567,7 +666,8 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                         </td>
                       </tr>
                     );
-                  })}
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -598,11 +698,15 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 onChange={(e) => setExamSubj(e.target.value)}
                 className="w-full px-2.5 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value="">{t.examples.generalSubject}</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div className="w-36 shrink-0">
@@ -637,11 +741,44 @@ export function AcademicsView({ store }: AcademicsViewProps) {
             </div>
           </form>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {exams
-              .slice()
-              .sort((a, b) => a.date.localeCompare(b.date))
-              .map((ex) => {
+          {exams.length === 0 ? (
+            <div className="glass-board rounded-2xl p-5 border border-dashed border-[#7F011F]/25 space-y-3 opacity-90 max-w-md">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs text-[#1F1215]/60">
+                    <span className="inline-block h-2 w-2 rounded-[2px] bg-[#7F011F]" />
+                    <span className="font-mono">{t.examples.subjectsEmptyCode}</span>
+                    <span>·</span>
+                    <span className="font-mono font-semibold text-[#2D5F4E]">14 days left</span>
+                  </div>
+                  <h4 className="mt-1 font-display text-base font-semibold text-[#1F1215]">
+                    {t.examples.examsEmptyTitle}
+                  </h4>
+                  <div className="mt-0.5 text-xs text-[#1F1215]/60">
+                    {formatReadableDate(today)} · {t.examples.examsEmptyLocation}
+                  </div>
+                </div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#7F011F]/10 text-[#7F011F] shrink-0">
+                  {t.examples.badge}
+                </span>
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-[#1F1215]/65">Preparation Progress</span>
+                  <span className="font-mono tabular-nums font-semibold text-[#7F011F]">40%</span>
+                </div>
+                <div className="h-1.5 bg-[#7F011F]/10 rounded-full overflow-hidden">
+                  <div className="h-full bg-[#7F011F] rounded-full" style={{ width: '40%' }} />
+                </div>
+              </div>
+              <p className="text-xs text-[#1F1215]/65">{t.examples.examsHint}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {exams
+                .slice()
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map((ex) => {
                 const subj = subjectMap.get(ex.subjectId);
                 const dLeft = daysUntil(ex.date);
                 return (
@@ -711,7 +848,8 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                   </div>
                 );
               })}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -760,7 +898,8 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                   const ok = await copyTextToClipboard(buildGradesTsv(grades, subjects));
                   if (ok) {
                     setCopiedGrades(true);
-                    setTimeout(() => setCopiedGrades(false), 2000);
+                    if (gradesCopyTimerRef.current !== null) window.clearTimeout(gradesCopyTimerRef.current);
+                    gradesCopyTimerRef.current = window.setTimeout(() => setCopiedGrades(false), 2000);
                   }
                 }}
                 className="text-xs font-semibold"
@@ -780,11 +919,15 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                 className="w-28 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
                 aria-label="Grade subject"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value="">{t.examples.generalSubject}</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code}
+                    </option>
+                  ))
+                )}
               </select>
               <input
                 type="text"
@@ -850,36 +993,68 @@ export function AcademicsView({ store }: AcademicsViewProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#7F011F]/10">
-                  {grades.map((g) => {
-                    const subj = subjectMap.get(g.subjectId);
-                    const pct = g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0;
-                    return (
-                      <tr key={g.id} className="hover:bg-white/45">
-                        <td className="px-5 py-3 font-mono text-[#7F011F] font-medium">{subj?.code || '—'}</td>
-                        <td className="px-4 py-3 font-medium text-[#1F1215]">{g.title}</td>
-                        <td className="px-4 py-3 text-[#1F1215]/70">{g.category}</td>
-                        <td className="px-4 py-3 text-right font-mono tabular-nums">
-                          {g.score}/{g.maxScore}
+                  {grades.length === 0 ? (
+                    <>
+                      <tr className="bg-white/35 opacity-80">
+                        <td className="px-5 py-3 font-mono text-[#7F011F] font-medium">
+                          {t.examples.subjectsEmptyCode}
                         </td>
+                        <td className="px-4 py-3 font-medium text-[#1F1215]/80">
+                          <div className="flex items-center gap-2">
+                            <span className="px-1.5 py-0.5 rounded bg-[#7F011F]/10 text-[#7F011F] font-mono text-[10px] uppercase">
+                              {t.examples.badge}
+                            </span>
+                            <span>{t.examples.gradesEmptyTitle}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-[#1F1215]/70">{t.examples.gradesEmptyCategory}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">92/100</td>
                         <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-[#2D5F4E]">
-                          {pct.toFixed(1)}%
+                          92.0%
                         </td>
                         <td className="px-4 py-3 text-right font-mono tabular-nums text-[#1F1215]/60">
-                          {g.weight}%
+                          15%
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => store.deleteGrade(g.id)}
-                            className="p-1 text-[#1F1215]/40 hover:text-[#7F011F]"
-                            aria-label="Delete grade"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        <td className="px-4 py-3 text-right text-[#1F1215]/40 font-mono">—</td>
+                      </tr>
+                      <tr>
+                        <td colSpan={7} className="px-5 py-3 text-xs text-[#1F1215]/60">
+                          {t.examples.gradesHint}
                         </td>
                       </tr>
-                    );
-                  })}
+                    </>
+                  ) : (
+                    grades.map((g) => {
+                      const subj = subjectMap.get(g.subjectId);
+                      const pct = g.maxScore > 0 ? (g.score / g.maxScore) * 100 : 0;
+                      return (
+                        <tr key={g.id} className="hover:bg-white/45">
+                          <td className="px-5 py-3 font-mono text-[#7F011F] font-medium">{subj?.code || '—'}</td>
+                          <td className="px-4 py-3 font-medium text-[#1F1215]">{g.title}</td>
+                          <td className="px-4 py-3 text-[#1F1215]/70">{g.category}</td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums">
+                            {g.score}/{g.maxScore}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-[#2D5F4E]">
+                            {pct.toFixed(1)}%
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums text-[#1F1215]/60">
+                            {g.weight}%
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => store.deleteGrade(g.id)}
+                              className="p-1 text-[#1F1215]/40 hover:text-[#7F011F]"
+                              aria-label="Delete grade"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -916,11 +1091,15 @@ export function AcademicsView({ store }: AcademicsViewProps) {
               className="w-28 shrink-0 px-2.5 py-2 text-xs bg-white/85 border border-[#7F011F]/15 rounded-xl"
               aria-label="Resource subject"
             >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code}
-                </option>
-              ))}
+              {subjects.length === 0 ? (
+                <option value="">{t.examples.generalSubject}</option>
+              ) : (
+                subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code}
+                  </option>
+                ))
+              )}
             </select>
             <select
               value={resType}
@@ -952,61 +1131,86 @@ export function AcademicsView({ store }: AcademicsViewProps) {
           </form>
 
           <ul className="divide-y divide-[#7F011F]/10">
-            {resources.map((r) => {
-              const subj = subjectMap.get(r.subjectId);
-              return (
-                <li
-                  key={r.id}
-                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-                >
+            {resources.length === 0 ? (
+              <li className="px-5 py-4 space-y-2.5">
+                <div className="px-3.5 py-3 rounded-xl border border-dashed border-[#7F011F]/25 bg-white/40 flex flex-wrap items-center justify-between gap-2 text-xs opacity-85">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[#7F011F] font-semibold">{r.type}</span>
+                      <span className="font-mono text-[#7F011F] font-semibold">Book</span>
                       <span className="text-[#1F1215]/30">·</span>
-                      <span className="font-mono text-[#2D5F4E] font-medium">{subj?.code || 'General'}</span>
+                      <span className="font-mono text-[#2D5F4E] font-medium">
+                        {t.examples.subjectsEmptyCode}
+                      </span>
                       <span className="text-[#1F1215]/30">·</span>
-                      <span className="text-sm font-medium text-[#1F1215]">{r.title}</span>
-                      {r.url && (
-                        <a
-                          href={r.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[#7F011F] hover:text-[#560015] inline-flex items-center"
-                          aria-label={`Open ${r.title}`}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
+                      <span className="text-sm font-medium text-[#1F1215]">
+                        {t.examples.resourcesEmptyTitle}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[#1F1215]/60">{t.examples.resourcesEmptyNote}</div>
+                  </div>
+                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#7F011F]/10 text-[#7F011F]">
+                    {t.examples.badge}
+                  </span>
+                </div>
+                <p className="text-xs text-[#1F1215]/60">{t.examples.resourcesHint}</p>
+              </li>
+            ) : (
+              resources.map((r) => {
+                const subj = subjectMap.get(r.subjectId);
+                return (
+                  <li
+                    key={r.id}
+                    className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[#7F011F] font-semibold">{r.type}</span>
+                        <span className="text-[#1F1215]/30">·</span>
+                        <span className="font-mono text-[#2D5F4E] font-medium">{subj?.code || 'General'}</span>
+                        <span className="text-[#1F1215]/30">·</span>
+                        <span className="text-sm font-medium text-[#1F1215]">{r.title}</span>
+                        {r.url && (
+                          <a
+                            href={r.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[#7F011F] hover:text-[#560015] inline-flex items-center"
+                            aria-label={`Open ${r.title}`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+                      {r.progressNote && (
+                        <div className="mt-0.5 text-[#1F1215]/60">{r.progressNote}</div>
                       )}
                     </div>
-                    {r.progressNote && (
-                      <div className="mt-0.5 text-[#1F1215]/60">{r.progressNote}</div>
-                    )}
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={r.status}
-                      onChange={(e) =>
-                        store.updateResourceStatus(r.id, e.target.value as ResourceStatus)
-                      }
-                      className="px-2.5 py-1.5 text-xs border border-[#7F011F]/15 rounded-xl bg-white/85"
-                    >
-                      <option value="To Read">To Read</option>
-                      <option value="Reading">Reading</option>
-                      <option value="Completed">Completed</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => store.deleteResource(r.id)}
-                      className="p-1 text-[#1F1215]/40 hover:text-[#7F011F]"
-                      aria-label="Delete resource"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={r.status}
+                        onChange={(e) =>
+                          store.updateResourceStatus(r.id, e.target.value as ResourceStatus)
+                        }
+                        className="px-2.5 py-1.5 text-xs border border-[#7F011F]/15 rounded-xl bg-white/85"
+                      >
+                        <option value="To Read">To Read</option>
+                        <option value="Reading">Reading</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => store.deleteResource(r.id)}
+                        className="p-1 text-[#1F1215]/40 hover:text-[#7F011F]"
+                        aria-label="Delete resource"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })
+            )}
           </ul>
         </section>
       )}

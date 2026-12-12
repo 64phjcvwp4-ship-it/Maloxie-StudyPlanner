@@ -1,20 +1,26 @@
 import React from 'react';
 import {
+  ArrowLeftRight,
   BookOpen,
   Bot,
   Calendar,
   CalendarDays,
+  Check,
   Clock,
   Compass,
   Flame,
+  Globe,
   LogIn,
   LogOut,
+  Mail,
   Sparkles,
   Timer,
   User as UserIcon,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
+import { LanguageCode } from '../i18n/translations';
 import { NavSection } from '../types/planner';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
 
@@ -26,40 +32,8 @@ interface SidebarProps {
   todayHours: number;
   dailyGoalHours: number;
   streak: number;
+  onOpenContact?: () => void;
 }
-
-const NAV_GROUPS: {
-  heading: string;
-  items: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[];
-}[] = [
-  {
-    heading: 'Schedule',
-    items: [
-      { id: 'daily', label: 'Daily Planner', icon: Clock },
-      { id: 'weekly', label: 'Weekly Planner', icon: CalendarDays },
-      { id: 'monthly', label: 'Monthly Calendar', icon: Calendar },
-    ],
-  },
-  {
-    heading: 'Focus & Energy',
-    items: [
-      { id: 'sessions', label: 'Pomodoro & Deep Work', icon: Timer },
-      { id: 'wellness', label: 'Energy, Breaks & Log', icon: Compass },
-    ],
-  },
-  {
-    heading: 'Academics',
-    items: [{ id: 'academics', label: 'Subjects & Grades', icon: BookOpen }],
-  },
-  {
-    heading: 'Review & Mastery',
-    items: [{ id: 'review', label: 'Goals, Review & Methods', icon: Sparkles }],
-  },
-  {
-    heading: 'Assistant',
-    items: [{ id: 'ai', label: 'Maloxie AI', icon: Bot }],
-  },
-];
 
 export function Sidebar({
   activeSection,
@@ -69,9 +43,52 @@ export function Sidebar({
   todayHours,
   dailyGoalHours,
   streak,
+  onOpenContact,
 }: SidebarProps) {
-  const { user, signingIn, signInWithGoogle, logOut } = useAuth();
+  const {
+    user,
+    signingIn,
+    staySignedIn,
+    setStaySignedIn,
+    signInWithGoogle,
+    switchAccount,
+    logOut,
+  } = useAuth();
+  const { language, setLanguage, languages, t } = useLanguage();
   const goalPct = Math.min(100, Math.round((todayHours / Math.max(0.5, dailyGoalHours)) * 100));
+
+  const translatedNavGroups: {
+    heading: string;
+    items: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[];
+  }[] = [
+    {
+      heading: t.navGroups.schedule,
+      items: [
+        { id: 'daily', label: t.sections.daily.nav, icon: Clock },
+        { id: 'weekly', label: t.sections.weekly.nav, icon: CalendarDays },
+        { id: 'monthly', label: t.sections.monthly.nav, icon: Calendar },
+      ],
+    },
+    {
+      heading: t.navGroups.focusEnergy,
+      items: [
+        { id: 'sessions', label: t.sections.sessions.nav, icon: Timer },
+        { id: 'wellness', label: t.sections.wellness.nav, icon: Compass },
+      ],
+    },
+    {
+      heading: t.navGroups.academics,
+      items: [{ id: 'academics', label: t.sections.academics.nav, icon: BookOpen }],
+    },
+    {
+      heading: t.navGroups.reviewMastery,
+      items: [{ id: 'review', label: t.sections.review.nav, icon: Sparkles }],
+    },
+    {
+      heading: t.navGroups.assistant,
+      items: [{ id: 'ai', label: t.sections.ai.nav, icon: Bot }],
+    },
+  ];
 
   const content = (
     <div className="flex h-full flex-col glass-sidebar rounded-2xl text-[#F5EBD0] overflow-hidden">
@@ -93,7 +110,7 @@ export function Sidebar({
             size="sm"
             onClick={onCloseMobile}
             className="-mr-1"
-            aria-label="Close navigation"
+            aria-label={t.sidebar.closeNav}
           >
             <X className="h-4 w-4" />
           </BubbleIconButton>
@@ -104,7 +121,7 @@ export function Sidebar({
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-between">
         {/* Navigation Groups */}
         <nav className="px-3 py-5 space-y-5" aria-label="Primary Workspace">
-          {NAV_GROUPS.map((group) => (
+          {translatedNavGroups.map((group) => (
             <div key={group.heading}>
               <div className="px-3 mb-2 text-[11px] font-medium text-[#F5EBD0]/50">
                 {group.heading}
@@ -142,12 +159,12 @@ export function Sidebar({
           ))}
         </nav>
 
-        {/* Bottom Summary: Daily Goal + Study Streak + Account */}
+        {/* Bottom Summary: Daily Goal + Study Streak + Account + Language + Contact */}
         <div className="mx-3 mb-3 space-y-2.5 shrink-0">
         <div className="p-4 rounded-xl bg-white/10 border border-[#F5EBD0]/15 space-y-3">
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
-              <span className="text-[#F5EBD0]/80 font-medium">Daily Study Goal</span>
+              <span className="text-[#F5EBD0]/80 font-medium">{t.sidebar.dailyStudyGoal}</span>
               <span className="font-mono tabular-nums text-[#F5EBD0] font-semibold">
                 {todayHours.toFixed(1)} / {dailyGoalHours.toFixed(1)}h
               </span>
@@ -163,10 +180,10 @@ export function Sidebar({
           <div className="flex items-center justify-between pt-2 border-t border-[#F5EBD0]/15 text-xs">
             <span className="flex items-center gap-1.5 text-[#F5EBD0]/80 font-medium">
               <Flame className="h-4 w-4 text-[#F5EBD0]" />
-              Study Streak
+              {t.sidebar.studyStreak}
             </span>
             <span className="font-mono tabular-nums font-semibold text-[#F5EBD0]">
-              {streak} {streak === 1 ? 'day' : 'days'}
+              {streak} {streak === 1 ? t.sidebar.daySingular : t.sidebar.dayPlural}
             </span>
           </div>
         </div>
@@ -189,29 +206,68 @@ export function Sidebar({
                 )}
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-[#F5EBD0] truncate">
-                    {user.displayName || 'Signed In'}
+                    {user.displayName || t.sidebar.signedInFallback}
                   </div>
                   <div className="text-[11px] text-[#F5EBD0]/65 truncate">
                     {user.email}
                   </div>
                 </div>
               </div>
-              <BubbleButton
-                tone="wine-glass"
-                size="xs"
-                radius={12}
-                onClick={() => void logOut()}
-                className="w-full text-xs font-medium"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </BubbleButton>
+              <label className="flex items-center justify-between gap-2 px-1 py-1 text-[11px] text-[#F5EBD0]/80 cursor-pointer">
+                <span>{t.sidebar.staySignedIn}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={staySignedIn}
+                  onClick={() => void setStaySignedIn(!staySignedIn)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                    staySignedIn
+                      ? 'bg-[#5BB396]/25 text-[#A7E6D1] border border-[#5BB396]/40'
+                      : 'bg-black/25 text-[#F5EBD0]/60 border border-[#F5EBD0]/15'
+                  }`}
+                >
+                  {staySignedIn && <Check className="h-3 w-3" />}
+                  {staySignedIn ? t.sidebar.on : t.sidebar.off}
+                </button>
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <BubbleButton
+                  tone="sand"
+                  size="xs"
+                  radius={12}
+                  disabled={signingIn}
+                  onClick={() => void switchAccount()}
+                  className="w-full text-[11px] font-semibold"
+                >
+                  <ArrowLeftRight className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{signingIn ? '...' : t.sidebar.switchShort}</span>
+                </BubbleButton>
+                <BubbleButton
+                  tone="wine-glass"
+                  size="xs"
+                  radius={12}
+                  onClick={() => void logOut()}
+                  className="w-full text-[11px] font-medium"
+                >
+                  <LogOut className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{t.sidebar.signOut}</span>
+                </BubbleButton>
+              </div>
             </div>
           ) : (
             <div className="space-y-2">
               <p className="text-[11px] text-[#F5EBD0]/75 leading-snug">
-                Sign in with Google to save and sync your planner across devices.
+                {t.sidebar.signInPrompt}
               </p>
+              <label className="flex items-center justify-between gap-2 text-[11px] text-[#F5EBD0]/80 cursor-pointer">
+                <span>{t.sidebar.keepMeSignedIn}</span>
+                <input
+                  type="checkbox"
+                  checked={staySignedIn}
+                  onChange={(e) => void setStaySignedIn(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-[#5BB396]"
+                />
+              </label>
               <BubbleButton
                 tone="sand"
                 size="xs"
@@ -221,11 +277,51 @@ export function Sidebar({
                 className="w-full text-xs font-semibold"
               >
                 <LogIn className="h-3.5 w-3.5" />
-                {signingIn ? 'Signing in...' : 'Sign in with Google'}
+                {signingIn ? t.sidebar.signingIn : t.sidebar.signInGoogle}
               </BubbleButton>
             </div>
           )}
         </div>
+
+        {/* Language Switcher */}
+        <div className="px-3 py-2 rounded-xl bg-white/10 border border-[#F5EBD0]/15 flex items-center justify-between gap-2">
+          <label
+            htmlFor="sidebar-language-select"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#F5EBD0]/80 shrink-0"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#F5EBD0]/75" />
+            <span>{t.sidebar.languageLabel}</span>
+          </label>
+          <select
+            id="sidebar-language-select"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+            aria-label={t.sidebar.languageLabel}
+            className="min-w-0 max-w-[130px] rounded-lg bg-[#2B040E]/80 border border-[#F5EBD0]/25 px-2 py-1 text-[11px] font-medium text-[#F5EBD0] focus:outline-none focus:ring-1 focus:ring-[#F5EBD0]/50 cursor-pointer"
+          >
+            {languages.map((lang) => (
+              <option key={lang.code} value={lang.code} className="bg-[#2B040E] text-[#F5EBD0]">
+                {lang.nativeLabel}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {onOpenContact && (
+          <BubbleButton
+            tone="wine-glass"
+            size="xs"
+            radius={12}
+            onClick={() => {
+              onCloseMobile();
+              onOpenContact();
+            }}
+            className="w-full text-xs font-medium"
+          >
+            <Mail className="h-3.5 w-3.5 shrink-0 text-[#F5EBD0]/80" />
+            <span className="truncate">{t.sidebar.contactSupport}</span>
+          </BubbleButton>
+        )}
         </div>
       </div>
     </div>

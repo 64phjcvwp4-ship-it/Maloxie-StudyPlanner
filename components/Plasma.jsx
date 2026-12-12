@@ -275,7 +275,7 @@ export const Plasma = ({
       return rgb;
     };
 
-    const view = { width: 1, height: 1, volumeWidth: 1, volumeHeight: 1 };
+    const view = { width: 1, height: 1, volumeWidth: 1, volumeHeight: 1, left: 0, top: 0 };
     const pointer = { x: 0, y: 0, inside: false };
     const state = {
       clock: 0,
@@ -286,7 +286,8 @@ export const Plasma = ({
       pitchVelocity: 0,
       heat: 0,
       heatX: 0,
-      heatY: 0
+      heatY: 0,
+      lost: false
     };
     let raf = 0;
     let last = 0;
@@ -303,6 +304,7 @@ export const Plasma = ({
     };
 
     const render = () => {
+      if (state.lost || gl.isContextLost()) return;
       const s = settingsRef.current;
       const presence = state.intro * state.intro * (3 - 2 * state.intro);
       gl.bindVertexArray(vao);
@@ -360,7 +362,7 @@ export const Plasma = ({
 
     const frame = now => {
       raf = 0;
-      if (!visible || document.hidden) return;
+      if (!visible || document.hidden || state.lost) return;
       const s = settingsRef.current;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
@@ -386,19 +388,28 @@ export const Plasma = ({
         Math.abs(goalPitch - state.pitch) > 0.0005 ||
         Math.abs(state.pitchVelocity) > 0.0005 ||
         Math.abs((engaged ? 1 : 0) - state.heat) > 0.002;
-      if (moving || settling) raf = requestAnimationFrame(frame);
+      if ((moving || settling) && !s.paused) raf = requestAnimationFrame(frame);
       else last = 0;
     };
 
     const wake = () => {
-      if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if (!raf && visible && !document.hidden && !state.lost) raf = requestAnimationFrame(frame);
+    };
+
+    const updateBounds = () => {
+      const rect = container.getBoundingClientRect();
+      view.left = rect.left;
+      view.top = rect.top;
     };
 
     const resize = () => {
       const s = settingsRef.current;
-      const width = Math.max(1, container.clientWidth);
-      const height = Math.max(1, container.clientHeight);
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(1, rect.width || container.clientWidth);
+      const height = Math.max(1, rect.height || container.clientHeight);
       const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      view.left = rect.left;
+      view.top = rect.top;
       view.width = width;
       view.height = height;
       canvas.width = Math.max(1, Math.round(width * ratio));
@@ -412,10 +423,10 @@ export const Plasma = ({
     };
 
     const onPointerMove = event => {
-      const rect = container.getBoundingClientRect();
-      pointer.x = event.clientX - rect.left;
-      pointer.y = event.clientY - rect.top;
-      pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= rect.width && pointer.y <= rect.height;
+      if (!settingsRef.current.mouseInteractive || settingsRef.current.paused || reduce) return;
+      pointer.x = event.clientX - view.left;
+      pointer.y = event.clientY - view.top;
+      pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= view.width && pointer.y <= view.height;
       wake();
     };
 
@@ -429,6 +440,13 @@ export const Plasma = ({
       wake();
     };
 
+    const onContextLost = event => {
+      event.preventDefault();
+      state.lost = true;
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
+
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
     const intersection = new IntersectionObserver(entries => {
@@ -439,6 +457,8 @@ export const Plasma = ({
       }
     });
     intersection.observe(container);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    window.addEventListener('scroll', updateBounds, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     document.documentElement.addEventListener('pointerleave', onPointerLeave);
     document.addEventListener('visibilitychange', onVisibility);
@@ -463,6 +483,8 @@ export const Plasma = ({
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      window.removeEventListener('scroll', updateBounds);
       window.removeEventListener('pointermove', onPointerMove);
       document.documentElement.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -478,7 +500,7 @@ export const Plasma = ({
 
   useEffect(() => {
     wakeRef.current?.();
-  });
+  }, [color, speed, direction, scale, twist, wave, softness, shine, brightness, grain, quality, mouseInteractive, intro, fade, opacity, lightMode, paused, dpr]);
 
   return (
     <div ref={containerRef} className={`plasma-container${className ? ` ${className}` : ''}`} {...rest}>

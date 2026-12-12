@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -13,20 +13,28 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  applyAuthPersistence,
   auth,
+  authPersistenceReady,
   db,
+  getStoredStaySignedIn,
   googleProvider,
   handleFirestoreError,
   OperationType,
+  STAY_SIGNED_IN_KEY,
+  switchAccountProvider,
 } from '../firebase';
 
 interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
+  staySignedIn: boolean;
   authError: string | null;
   clearAuthError: () => void;
+  setStaySignedIn: (enabled: boolean) => Promise<void>;
   signInWithGoogle: () => Promise<boolean>;
+  switchAccount: () => Promise<boolean>;
   logOut: () => Promise<void>;
 }
 
@@ -86,55 +94,93 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [staySignedIn, setStaySignedInState] = useState<boolean>(getStoredStaySignedIn);
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser) {
-        void syncUserProfile(nextUser).catch((err) => {
-          console.error('Failed to sync user profile:', err);
-        });
-      }
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+
+    void authPersistenceReady.finally(() => {
+      if (!active) return;
+      unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+        setUser(nextUser);
+        setAuthReady(true);
+        if (nextUser && (typeof navigator === 'undefined' || navigator.onLine)) {
+          void syncUserProfile(nextUser).catch((err) => {
+            console.error('Failed to sync user profile:', err);
+          });
+        }
+      });
     });
-    return () => unsubscribe();
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, []);
 
-  const signInWithGoogle = async (): Promise<boolean> => {
-    setAuthError(null);
-    setSigningIn(true);
+  const setStaySignedIn = useCallback(async (enabled: boolean) => {
+    setStaySignedInState(enabled);
     try {
-      await signInWithPopup(auth, googleProvider);
-      return true;
-    } catch (error: unknown) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        // User dismissed popup intentionally; no error banner needed
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Sign-in popup was blocked by your browser. Please allow popups and try again.');
-      } else {
-        setAuthError(
-          error instanceof Error ? error.message : 'Unable to sign in with Google right now.'
-        );
-      }
-      return false;
-    } finally {
-      setSigningIn(false);
+      localStorage.setItem(STAY_SIGNED_IN_KEY, String(enabled));
+    } catch {
+      // Ignore storage restrictions
     }
-  };
+    await applyAuthPersistence(enabled);
+  }, []);
 
-  const logOut = async () => {
+  const runGoogleSignIn = useCallback(
+    async (useAccountPicker: boolean): Promise<boolean> => {
+      setAuthError(null);
+      setSigningIn(true);
+      try {
+        await applyAuthPersistence(staySignedIn);
+        await signInWithPopup(
+          auth,
+          useAccountPicker ? switchAccountProvider : googleProvider
+        );
+        return true;
+      } catch (error: unknown) {
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String((error as { code?: unknown }).code)
+            : '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          // User dismissed popup intentionally; keep existing session untouched
+        } else if (code === 'auth/popup-blocked') {
+          setAuthError('Sign-in popup was blocked by your browser. Please allow popups and try again.');
+        } else {
+          setAuthError(
+            error instanceof Error ? error.message : 'Unable to sign in with Google right now.'
+          );
+        }
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [staySignedIn]
+  );
+
+  const signInWithGoogle = useCallback(
+    () => runGoogleSignIn(false),
+    [runGoogleSignIn]
+  );
+
+  const switchAccount = useCallback(
+    () => runGoogleSignIn(true),
+    [runGoogleSignIn]
+  );
+
+  const logOut = useCallback(async () => {
     setAuthError(null);
     try {
       await signOut(auth);
     } catch (error: unknown) {
       setAuthError(error instanceof Error ? error.message : 'Failed to sign out.');
     }
-  };
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -142,9 +188,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         user,
         authReady,
         signingIn,
+        staySignedIn,
         authError,
         clearAuthError: () => setAuthError(null),
+        setStaySignedIn,
         signInWithGoogle,
+        switchAccount,
         logOut,
       }}
     >

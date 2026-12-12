@@ -289,6 +289,7 @@ const drawImageSource = async src => {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
   ctx.drawImage(image, 0, 0, width, height);
   const data = ctx.getImageData(0, 0, width, height);
   let opaque = true;
@@ -317,6 +318,7 @@ const drawTextSource = async (text, fontFamily, fontWeight) => {
     return null;
   }
   const probe = document.createElement('canvas').getContext('2d');
+  if (!probe) return null;
   probe.font = font;
   const metrics = probe.measureText(text);
   const ascent = metrics.actualBoundingBoxAscent || size * 0.8;
@@ -328,6 +330,7 @@ const drawTextSource = async (text, fontFamily, fontWeight) => {
   canvas.width = Math.ceil(left + right + pad * 2);
   canvas.height = Math.ceil(ascent + descent + pad * 2);
   const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
   ctx.font = font;
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'alphabetic';
@@ -409,6 +412,7 @@ const readMask = (source, workW, workH) => {
   small.width = workW;
   small.height = workH;
   const smallCtx = small.getContext('2d', { willReadFrequently: true });
+  if (!smallCtx) return null;
   smallCtx.drawImage(source, 0, 0, workW, workH);
   const smallData = smallCtx.getImageData(0, 0, workW, workH).data;
   const mask = new Uint8Array(workW * workH);
@@ -432,6 +436,7 @@ const drawDepth = async ({ small, smallCtx, mask }, { field, peak }, workW, work
   out.width = width;
   out.height = height;
   const outCtx = out.getContext('2d', { willReadFrequently: true });
+  if (!outCtx) return null;
   outCtx.imageSmoothingEnabled = true;
   outCtx.imageSmoothingQuality = 'high';
   if (width <= workW || height <= workH) {
@@ -458,7 +463,9 @@ const drawDepth = async ({ small, smallCtx, mask }, { field, peak }, workW, work
 };
 
 const packChannels = async (result, source, width, height, live) => {
-  const original = source.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height).data;
+  const sourceCtx = source.getContext('2d', { willReadFrequently: true });
+  if (!sourceCtx) return null;
+  const original = sourceCtx.getImageData(0, 0, width, height).data;
   const bounds = [width, height, -1, -1];
   const rows = Math.max(1, Math.floor(STRIP_PIXELS / width));
   for (let y = 0, i = 0; y < height; y++) {
@@ -495,6 +502,7 @@ const processShape = async (source, live) => {
   const workW = Math.max(2, Math.round(width * fit));
   const workH = Math.max(2, Math.round(height * fit));
   const work = readMask(source, workW, workH);
+  if (!work) return null;
   await nextTask();
   if (!live()) return null;
   const solved = await solvePoisson(work.mask, workW, workH, live);
@@ -650,9 +658,11 @@ export default function MetallicPaint({
       alive: true
     };
 
+    let containerRect = container.getBoundingClientRect();
     const resize = () => {
       const s = settingsRef.current;
       const rect = container.getBoundingClientRect();
+      containerRect = rect;
       const base = s.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
       let ratio = Math.max(base, 2);
       const pixels = rect.width * rect.height * ratio * ratio;
@@ -823,9 +833,12 @@ export default function MetallicPaint({
     };
 
     const onMove = event => {
-      const rect = container.getBoundingClientRect();
-      state.targetX = clamp(((event.clientX - rect.left) / rect.width) * 2 - 1, -1.2, 1.2);
-      state.targetY = clamp(((event.clientY - rect.top) / rect.height) * 2 - 1, -1.2, 1.2);
+      if (!containerRect.width || !containerRect.height) {
+        containerRect = container.getBoundingClientRect();
+      }
+      if (!containerRect.width || !containerRect.height) return;
+      state.targetX = clamp(((event.clientX - containerRect.left) / containerRect.width) * 2 - 1, -1.2, 1.2);
+      state.targetY = clamp(((event.clientY - containerRect.top) / containerRect.height) * 2 - 1, -1.2, 1.2);
       wake();
     };
 
@@ -944,7 +957,7 @@ export default function MetallicPaint({
 
   useEffect(() => {
     engineRef.current?.redraw();
-  });
+  }, [color, backgroundColor, density, softness, dispersion, distortion, edgeBend, angle, speed, scale, rotation, mouseTilt, lightMode, intro, paused, dpr]);
 
   return (
     <div ref={containerRef} className={`metallic-paint ${className}`.trim()} style={style}>

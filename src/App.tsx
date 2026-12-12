@@ -3,74 +3,104 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { Bot, LogIn, LogOut, Menu, RotateCcw, Trash2, User as UserIcon, X } from 'lucide-react';
+import React, { Suspense, lazy, useState } from 'react';
+import {
+  Bell,
+  BellRing,
+  Bot,
+  LogIn,
+  LogOut,
+  Mail,
+  Menu,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
 import Plasma from '@/components/Plasma';
-import Crosshair from '@/components/Crosshair';
 import { SoapBubbleMaterial, SoapBubbleMenu } from '@/components/soap-bubble';
 import { BubbleButton, BubbleIconButton } from './components/BubbleButton';
-import { AcademicsView } from './components/AcademicsView';
 import { IntroSplash } from './components/IntroSplash';
-import { MaloxieAIView } from './components/MaloxieAIView';
-import { MonthlyCalendarView } from './components/MonthlyCalendarView';
-import { PomodoroFocusView } from './components/PomodoroFocusView';
-import { PrintablePlanner } from './components/PrintablePlanner';
-import { ReviewMasteryView } from './components/ReviewMasteryView';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { Sidebar } from './components/Sidebar';
 import { TodayDailyView } from './components/TodayDailyView';
-import { WeeklyPlannerView } from './components/WeeklyPlannerView';
-import { WellnessProductivityView } from './components/WellnessProductivityView';
 import { useAuth } from './contexts/AuthContext';
+import { useLanguage } from './contexts/LanguageContext';
+import { useHabitReminders } from './hooks/useHabitReminders';
 import { usePlannerStore } from './hooks/usePlannerStore';
 import { NavSection } from './types/planner';
 import { todayKey } from './utils/dates';
 
-const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
-  daily: {
-    title: 'Daily Study Board',
-    subtitle: 'Time-blocked schedule, Top 3 priorities, and drag-and-drop task assignment',
-  },
-  weekly: {
-    title: 'Weekly Planner Board',
-    subtitle: '7-day drag-and-drop scheduling and weekly goal alignment',
-  },
-  monthly: {
-    title: 'Monthly Calendar',
-    subtitle: 'Month overview, upcoming exam deadlines, and monthly progress summary',
-  },
-  sessions: {
-    title: 'Pomodoro & Deep Work',
-    subtitle: 'Focus timer, session tracker, deep work counter, and study streak',
-  },
-  wellness: {
-    title: 'Energy, Breaks & Distraction Log',
-    subtitle: 'Track energy windows, log distractions, and plan restorative breaks',
-  },
-  academics: {
-    title: 'Subjects, Assignments & Grades',
-    subtitle: 'Syllabus breakdown, assignment tracker, exams, weighted grades, and reading list',
-  },
-  review: {
-    title: 'Goals, Review & Study Methods',
-    subtitle: 'Semester & weekly goals, weekly reflection, wins, quotes, and study techniques',
-  },
-  ai: {
-    title: 'Maloxie AI Study Assistant',
-    subtitle: 'Built-in study coach powered by your live tasks, deadlines, grades, and focus data',
-  },
-};
+const WeeklyPlannerView = lazy(() =>
+  import('./components/WeeklyPlannerView').then((m) => ({ default: m.WeeklyPlannerView }))
+);
+const MonthlyCalendarView = lazy(() =>
+  import('./components/MonthlyCalendarView').then((m) => ({ default: m.MonthlyCalendarView }))
+);
+const PomodoroFocusView = lazy(() =>
+  import('./components/PomodoroFocusView').then((m) => ({ default: m.PomodoroFocusView }))
+);
+const WellnessProductivityView = lazy(() =>
+  import('./components/WellnessProductivityView').then((m) => ({
+    default: m.WellnessProductivityView,
+  }))
+);
+const AcademicsView = lazy(() =>
+  import('./components/AcademicsView').then((m) => ({ default: m.AcademicsView }))
+);
+const ReviewMasteryView = lazy(() =>
+  import('./components/ReviewMasteryView').then((m) => ({ default: m.ReviewMasteryView }))
+);
+const MaloxieAIView = lazy(() =>
+  import('./components/MaloxieAIView').then((m) => ({ default: m.MaloxieAIView }))
+);
+const RemindersPanel = lazy(() =>
+  import('./components/RemindersPanel').then((m) => ({ default: m.RemindersPanel }))
+);
+const ContactModal = lazy(() =>
+  import('./components/ContactModal').then((m) => ({ default: m.ContactModal }))
+);
+const PrintablePlanner = lazy(() =>
+  import('./components/PrintablePlanner').then((m) => ({ default: m.PrintablePlanner }))
+);
+
+function ViewFallback() {
+  return (
+    <div className="glass-board rounded-2xl p-8 flex items-center justify-center min-h-[260px]">
+      <div className="h-6 w-6 rounded-full border-2 border-[#7F011F]/25 border-t-[#7F011F] animate-spin" />
+    </div>
+  );
+}
 
 export default function App() {
-  const { user, authReady, signingIn, authError, clearAuthError, signInWithGoogle, logOut } = useAuth();
+  const {
+    user,
+    authReady,
+    signingIn,
+    staySignedIn,
+    authError,
+    clearAuthError,
+    setStaySignedIn,
+    signInWithGoogle,
+    switchAccount,
+    logOut,
+  } = useAuth();
   const store = usePlannerStore();
+  const reminders = useHabitReminders(store);
+  const { t } = useLanguage();
   const [activeSection, setActiveSection] = useState<NavSection>('daily');
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [printMode, setPrintMode] = useState<'daily' | 'weekly'>('daily');
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
 
-  const meta = SECTION_META[activeSection];
+  const meta = t.sections[activeSection];
 
   const handleOpenPrint = (mode: 'daily' | 'weekly') => {
     setPrintMode(mode);
@@ -80,33 +110,42 @@ export default function App() {
   return (
     <SoapBubbleMaterial
       environment="soft"
-      glass={0.95}
-      iridescence={1.85}
-      oilOpacity={0.78}
-      oilCoverage={0.94}
-      reflectivity={1.4}
-      refraction={0.14}
-      wobble={0.5}
-      bevel={13}
+      glass={0.78}
+      iridescence={0.48}
+      oilOpacity={0.22}
+      oilCoverage={0.45}
+      oilEdge={24}
+      reflectivity={0.55}
+      refraction={0.06}
+      dispersion={0.32}
+      mirage={0.28}
+      windowIntensity={0.45}
+      glintIntensity={0.35}
+      wobble={0.18}
+      bevel={6}
     >
       <div data-theme="light" className="relative min-h-screen flex text-[#1F1215]">
         {showIntro && <IntroSplash onComplete={() => setShowIntro(false)} />}
-        {/* Plasma Background */}
+        {/* Plasma Background — mounted only after intro closes to prevent dual WebGL2 GPU contention */}
         <div className="fixed inset-0 z-0 pointer-events-none no-print overflow-hidden">
-          <Plasma
-            color="#7F011F"
-            speed={0.75}
-            direction="forward"
-            scale={1.0}
-            twist={1.25}
-            wave={1.35}
-            softness={0.42}
-            shine={1.8}
-            brightness={1.65}
-            opacity={0.95}
-            lightMode={true}
-            mouseInteractive={true}
-          />
+          {!showIntro && (
+            <Plasma
+              color="#7F011F"
+              speed={0.65}
+              direction="forward"
+              scale={1.0}
+              twist={1.25}
+              wave={1.35}
+              softness={0.42}
+              shine={1.8}
+              brightness={1.65}
+              opacity={0.95}
+              quality={0.55}
+              dpr={1.25}
+              lightMode={true}
+              mouseInteractive={false}
+            />
+          )}
         </div>
 
         <div className="relative z-10 flex min-h-screen w-full">
@@ -118,19 +157,20 @@ export default function App() {
           todayHours={store.metrics.todayHours}
           dailyGoalHours={store.state.dailyStudyGoalHours}
           streak={store.metrics.streak}
+          onOpenContact={() => setContactOpen(true)}
         />
 
         <div className="flex-1 min-w-0 flex flex-col p-3 sm:p-4 lg:p-5 gap-4">
           {/* Top Floating Glass Workspace Header */}
-          <header className="no-print relative z-20 min-h-16 py-2.5 glass-board rounded-2xl px-4 sm:px-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <header className="no-print relative z-20 min-h-14 py-2 glass-board rounded-2xl px-3 sm:px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <div className="lg:hidden shrink-0">
                 <BubbleIconButton
                   tone="glass"
-                  size="sm"
+                  size="xs"
                   onClick={() => setMobileMenuOpen(true)}
-                  className="-ml-1 text-[#7F011F]"
-                  aria-label="Open navigation menu"
+                  className="-ml-0.5 text-[#7F011F]"
+                  aria-label={t.header.openNav}
                 >
                   <Menu className="h-4 w-4" />
                 </BubbleIconButton>
@@ -138,114 +178,189 @@ export default function App() {
               <img
                 src="/assets/maloxie-logo.png"
                 alt="Maloxie"
-                className="h-7 w-auto object-contain lg:hidden shrink-0"
+                className="h-6 sm:h-7 w-auto object-contain lg:hidden shrink-0"
               />
               <div className="min-w-0">
                 <h1 className="font-display text-sm sm:text-base font-bold text-[#1F1215] truncate">
                   {meta.title}
                 </h1>
-                <p className="hidden md:block text-xs text-[#1F1215]/60 truncate">
+                <p className="hidden xl:block text-xs text-[#1F1215]/60 truncate">
                   {meta.subtitle}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0 relative">
-              {activeSection !== 'ai' && (
+            {activeSection === 'daily' && (
+              <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 relative w-full sm:w-auto">
+                <PWAInstallButton />
+
                 <BubbleButton
                   tone="glass"
-                  size="sm"
+                  size="xs"
+                  onClick={() => setContactOpen(true)}
+                  className="text-xs font-semibold text-[#7F011F]"
+                  aria-label={t.header.contactSupportAria}
+                >
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden md:inline">{t.header.contact}</span>
+                </BubbleButton>
+
+                <BubbleButton
+                  tone={reminders.permission === 'granted' ? 'sage' : 'glass'}
+                  size="xs"
+                  onClick={() => setRemindersOpen(true)}
+                  className="text-xs font-semibold"
+                  aria-label={t.header.remindersAria}
+                >
+                  {reminders.permission === 'granted' ? (
+                    <BellRing className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Bell className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="hidden md:inline">{t.header.reminders}</span>
+                </BubbleButton>
+
+                <BubbleButton
+                  tone="glass"
+                  size="xs"
                   onClick={() => setActiveSection('ai')}
                   className="text-xs font-semibold text-[#7F011F]"
+                  aria-label={t.header.openAiAria}
                 >
-                  <Bot className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Maloxie AI</span>
+                  <Bot className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden md:inline xl:hidden">{t.header.aiShort}</span>
+                  <span className="hidden xl:inline">{t.header.maloxieAi}</span>
                 </BubbleButton>
-              )}
 
-              {authReady && !user && (
-                <BubbleButton
-                  tone="wine"
-                  size="sm"
-                  disabled={signingIn}
-                  onClick={() => void signInWithGoogle()}
-                  className="text-xs font-semibold"
-                >
-                  <LogIn className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">
-                    {signingIn ? 'Signing in...' : 'Sign in with Google'}
-                  </span>
-                  <span className="sm:hidden">{signingIn ? '...' : 'Sign In'}</span>
-                </BubbleButton>
-              )}
+                {authReady && !user && (
+                  <BubbleButton
+                    tone="wine"
+                    size="xs"
+                    disabled={signingIn}
+                    onClick={() => void signInWithGoogle()}
+                    className="text-xs font-semibold"
+                  >
+                    <LogIn className="h-3.5 w-3.5 shrink-0" />
+                    <span className="xl:hidden">
+                      {signingIn ? t.header.signingInShort : t.header.signIn}
+                    </span>
+                    <span className="hidden xl:inline">
+                      {signingIn ? t.header.signingIn : t.header.signInGoogle}
+                    </span>
+                  </BubbleButton>
+                )}
 
-              {authReady && user && (
+                {authReady && user && (
+                  <SoapBubbleMenu
+                    align="end"
+                    tint="#FBF6E8"
+                    opacity={0.92}
+                    soapHighlightColor="#FFFFFF"
+                    soapShadeColor="#CBB894"
+                    className="text-xs text-[#1F1215] [&>.soap-bubble-button]:!min-h-[2.2em] [&>.soap-bubble-button]:!px-[0.85em]"
+                    triggerLabel={`Account menu for ${user.displayName || user.email || 'user'}`}
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        {user.photoURL ? (
+                          <img
+                            src={user.photoURL}
+                            alt={user.displayName || 'User avatar'}
+                            referrerPolicy="no-referrer"
+                            className="h-4 w-4 rounded-full object-cover"
+                          />
+                        ) : (
+                          <UserIcon className="h-3.5 w-3.5 text-[#7F011F]" />
+                        )}
+                        <span className="hidden sm:inline max-w-[96px] xl:max-w-[130px] truncate font-semibold">
+                          {user.displayName || user.email}
+                        </span>
+                      </span>
+                    }
+                    items={[
+                      {
+                        label: user.email || t.header.signedInGoogle,
+                        icon: <UserIcon className="h-3.5 w-3.5 text-[#2D5F4E]" />,
+                        disabled: true,
+                        onSelect: () => {},
+                      },
+                      {
+                        label: staySignedIn ? t.header.staySignedInOn : t.header.staySignedInOff,
+                        icon: <ShieldCheck className="h-3.5 w-3.5 text-[#2D5F4E]" />,
+                        onSelect: () => void setStaySignedIn(!staySignedIn),
+                      },
+                      {
+                        label: t.header.switchAccount,
+                        icon: <RefreshCw className="h-3.5 w-3.5 text-[#7F011F]" />,
+                        onSelect: () => void switchAccount(),
+                      },
+                      {
+                        label: t.header.signOut,
+                        icon: <LogOut className="h-3.5 w-3.5 text-[#7F011F]" />,
+                        onSelect: () => void logOut(),
+                      },
+                    ]}
+                  />
+                )}
+
                 <SoapBubbleMenu
+                  round
                   align="end"
                   tint="#FBF6E8"
                   opacity={0.92}
                   soapHighlightColor="#FFFFFF"
                   soapShadeColor="#CBB894"
-                  className="text-xs text-[#1F1215]"
-                  triggerLabel={`Account menu for ${user.displayName || user.email || 'user'}`}
-                  label={
-                    <span className="inline-flex items-center gap-2">
-                      {user.photoURL ? (
-                        <img
-                          src={user.photoURL}
-                          alt={user.displayName || 'User avatar'}
-                          referrerPolicy="no-referrer"
-                          className="h-5 w-5 rounded-full object-cover"
-                        />
-                      ) : (
-                        <UserIcon className="h-3.5 w-3.5 text-[#7F011F]" />
-                      )}
-                      <span className="hidden sm:inline max-w-[130px] truncate font-semibold">
-                        {user.displayName || user.email}
-                      </span>
-                    </span>
-                  }
+                  className="text-xs text-[#1F1215] [&>.soap-bubble-icon-button]:!w-[2.2em] [&>.soap-bubble-icon-button]:!h-[2.2em] [&>.soap-bubble-icon-button]:!min-h-[2.2em]"
+                  label={<RotateCcw className="h-3.5 w-3.5 text-[#7F011F]" />}
+                  triggerLabel={t.header.plannerDataOptions}
                   items={[
                     {
-                      label: user.email || 'Signed in with Google',
-                      icon: <UserIcon className="h-3.5 w-3.5 text-[#2D5F4E]" />,
-                      disabled: true,
-                      onSelect: () => {},
+                      label: t.header.restoreSampleData,
+                      icon: <RotateCcw className="h-3.5 w-3.5 text-[#2D5F4E]" />,
+                      onSelect: () => store.resetToSeed(),
                     },
                     {
-                      label: 'Sign Out',
-                      icon: <LogOut className="h-3.5 w-3.5 text-[#7F011F]" />,
-                      onSelect: () => void logOut(),
+                      label: t.header.clearAllEntries,
+                      icon: <Trash2 className="h-3.5 w-3.5 text-[#7F011F]" />,
+                      onSelect: () => store.clearAllData(),
                     },
                   ]}
                 />
-              )}
-
-              <SoapBubbleMenu
-                round
-                align="end"
-                tint="#FBF6E8"
-                opacity={0.92}
-                soapHighlightColor="#FFFFFF"
-                soapShadeColor="#CBB894"
-                className="text-xs text-[#1F1215]"
-                label={<RotateCcw className="h-3.5 w-3.5 text-[#7F011F]" />}
-                triggerLabel="Planner data options"
-                items={[
-                  {
-                    label: 'Restore Sample Data',
-                    icon: <RotateCcw className="h-3.5 w-3.5 text-[#2D5F4E]" />,
-                    onSelect: () => store.resetToSeed(),
-                  },
-                  {
-                    label: 'Clear All Entries',
-                    icon: <Trash2 className="h-3.5 w-3.5 text-[#7F011F]" />,
-                    onSelect: () => store.clearAllData(),
-                  },
-                ]}
-              />
-            </div>
+              </div>
+            )}
           </header>
+
+          <OfflineIndicator cloudSyncStatus={store.cloudSyncStatus} signedIn={Boolean(user)} />
+
+          {reminders.inAppAlert && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="no-print glass-board rounded-xl px-4 py-3 border border-[#7F011F]/25 bg-[#FBF6E8]/95 flex items-start justify-between gap-3 text-xs text-[#1F1215]"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="mt-0.5 h-6 w-6 rounded-lg bg-[#7F011F] text-[#F5EBD0] flex items-center justify-center shrink-0">
+                  <BellRing className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-[#7F011F] flex flex-wrap items-center gap-2">
+                    <span>{reminders.inAppAlert.title}</span>
+                    <span className="font-mono text-[10px] text-[#2D5F4E]">
+                      {reminders.inAppAlert.timeLabel}
+                    </span>
+                  </div>
+                  <p className="text-[#1F1215]/80 mt-0.5">{reminders.inAppAlert.body}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={reminders.dismissInAppAlert}
+                className="p-1 text-[#1F1215]/60 hover:text-[#7F011F] rounded shrink-0"
+                aria-label="Dismiss reminder alert"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {authError && (
             <div className="no-print glass-board rounded-xl px-4 py-2.5 border border-[#7F011F]/25 flex items-center justify-between gap-3 text-xs text-[#7F011F]">
@@ -255,6 +370,24 @@ export default function App() {
                 onClick={clearAuthError}
                 className="p-1 hover:bg-[#7F011F]/10 rounded"
                 aria-label="Dismiss sign-in message"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {store.cloudSyncError && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="no-print glass-board rounded-xl px-4 py-2.5 border border-[#9A5B13]/30 flex items-center justify-between gap-3 text-xs text-[#7F011F]"
+            >
+              <span>Cloud sync paused — changes are saved locally. ({store.cloudSyncError})</span>
+              <button
+                type="button"
+                onClick={store.dismissCloudSyncError}
+                className="p-1 hover:bg-[#7F011F]/10 rounded shrink-0"
+                aria-label="Dismiss sync notice"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -272,80 +405,97 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'weekly' && (
-            <WeeklyPlannerView
-              store={store}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              onJumpToDaily={(date) => {
-                setSelectedDate(date);
-                setActiveSection('daily');
-              }}
-              onOpenPrint={handleOpenPrint}
-            />
-          )}
+          {activeSection !== 'daily' && (
+            <Suspense fallback={<ViewFallback />}>
+              {activeSection === 'weekly' && (
+                <WeeklyPlannerView
+                  store={store}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onJumpToDaily={(date) => {
+                    setSelectedDate(date);
+                    setActiveSection('daily');
+                  }}
+                  onOpenPrint={handleOpenPrint}
+                />
+              )}
 
-          {activeSection === 'monthly' && (
-            <MonthlyCalendarView
-              store={store}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              onJumpToDaily={(date) => {
-                setSelectedDate(date);
-                setActiveSection('daily');
-              }}
-            />
-          )}
+              {activeSection === 'monthly' && (
+                <MonthlyCalendarView
+                  store={store}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onJumpToDaily={(date) => {
+                    setSelectedDate(date);
+                    setActiveSection('daily');
+                  }}
+                />
+              )}
 
-          {activeSection === 'sessions' && (
-            <PomodoroFocusView store={store} selectedDate={selectedDate} />
-          )}
+              {activeSection === 'sessions' && (
+                <PomodoroFocusView
+                  store={store}
+                  selectedDate={selectedDate}
+                  reminders={reminders}
+                  onOpenReminders={() => setRemindersOpen(true)}
+                />
+              )}
 
-          {activeSection === 'wellness' && (
-            <WellnessProductivityView store={store} selectedDate={selectedDate} />
-          )}
+              {activeSection === 'wellness' && (
+                <WellnessProductivityView store={store} selectedDate={selectedDate} />
+              )}
 
-          {activeSection === 'academics' && <AcademicsView store={store} />}
+              {activeSection === 'academics' && <AcademicsView store={store} />}
 
-          {activeSection === 'review' && (
-            <ReviewMasteryView store={store} selectedDate={selectedDate} />
-          )}
+              {activeSection === 'review' && (
+                <ReviewMasteryView store={store} selectedDate={selectedDate} />
+              )}
 
-          {activeSection === 'ai' && (
-            <MaloxieAIView
-              store={store}
-              selectedDate={selectedDate}
-              onNavigate={setActiveSection}
-            />
+              {activeSection === 'ai' && (
+                <MaloxieAIView
+                  store={store}
+                  selectedDate={selectedDate}
+                  onNavigate={setActiveSection}
+                />
+              )}
+            </Suspense>
           )}
         </main>
       </div>
       </div>
 
-      {/* Printable Daily / Weekly Sheets & Preview */}
-      <PrintablePlanner
-        mode={printMode}
-        selectedDate={selectedDate}
-        store={store}
-        previewOpen={printPreviewOpen}
-        onClosePreview={() => setPrintPreviewOpen(false)}
-        onChangeMode={setPrintMode}
-      />
+      {remindersOpen && (
+        <Suspense fallback={null}>
+          <RemindersPanel
+            open={remindersOpen}
+            onClose={() => setRemindersOpen(false)}
+            reminders={reminders}
+          />
+        </Suspense>
+      )}
 
-      <Crosshair
-        color="#7F011F"
-        thickness={1}
-        opacity={0.48}
-        gap={10}
-        fade={0.65}
-        smoothing={0.3}
-        showCoordinates={false}
-        targetEffect="lock"
-        clickPulse={true}
-        hideCursor={false}
-        className="no-print"
-        style={undefined}
-      />
+      {contactOpen && (
+        <Suspense fallback={null}>
+          <ContactModal
+            open={contactOpen}
+            onClose={() => setContactOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Printable Daily / Weekly Sheets & Preview */}
+      {!showIntro && (
+        <Suspense fallback={null}>
+          <PrintablePlanner
+            mode={printMode}
+            selectedDate={selectedDate}
+            store={store}
+            previewOpen={printPreviewOpen}
+            onClosePreview={() => setPrintPreviewOpen(false)}
+            onChangeMode={setPrintMode}
+          />
+        </Suspense>
+      )}
       </div>
     </SoapBubbleMaterial>
   );

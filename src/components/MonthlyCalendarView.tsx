@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
 import { PlannerStore } from '../hooks/usePlannerStore';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import {
@@ -17,14 +18,13 @@ interface MonthlyCalendarViewProps {
   onJumpToDaily: (date: string) => void;
 }
 
-const WEEKDAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
 export function MonthlyCalendarView({
   store,
   selectedDate,
   onSelectDate,
   onJumpToDaily,
 }: MonthlyCalendarViewProps) {
+  const { locale, t } = useLanguage();
   const initialDate = parseDateKey(selectedDate);
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
@@ -38,7 +38,7 @@ export function MonthlyCalendarView({
 
   const { subjects, assignments, exams, tasks, sessions, timeBlocks, dailyEntries, monthlyNotes } =
     store.state;
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
 
   const monthSummary = useMemo(() => {
     const monthSessions = sessions.filter((s) => s.date.startsWith(monthKey));
@@ -133,7 +133,7 @@ export function MonthlyCalendarView({
               }}
               className="text-xs font-semibold"
             >
-              Current Month
+              {t.monthly.currentMonth}
             </BubbleButton>
             <BubbleIconButton
               tone="glass"
@@ -146,12 +146,12 @@ export function MonthlyCalendarView({
             </BubbleIconButton>
           </div>
           <h2 className="font-display text-lg font-bold text-[#1F1215]">
-            {formatMonthTitle(viewYear, viewMonth)}
+            {formatMonthTitle(viewYear, viewMonth, locale)}
           </h2>
         </div>
 
         <div className="text-xs text-[#2D5F4E] font-mono tabular-nums font-medium">
-          Monthly Total: {monthSummary.totalHours}h logged · {monthSummary.sessionCount} sessions
+          {t.monthly.studyHours}: {monthSummary.totalHours}h · {monthSummary.sessionCount} {t.monthly.sessions}
         </div>
       </div>
 
@@ -161,7 +161,7 @@ export function MonthlyCalendarView({
           <div className="overflow-x-auto">
             <div className="min-w-[580px]">
               <div className="grid grid-cols-7 bg-[#7F011F] text-[#F5EBD0]">
-                {WEEKDAY_HEADERS.map((wd) => (
+                {t.monthly.weekdays.map((wd) => (
                   <div
                     key={wd}
                     className="px-3 py-2.5 text-xs font-semibold text-center"
@@ -248,7 +248,7 @@ export function MonthlyCalendarView({
               <div>
                 <div className="text-xs text-[#1F1215]/55">Selected Date</div>
                 <h3 className="font-display text-base font-semibold text-[#1F1215]">
-                  {formatFullDate(selectedDate)}
+                  {formatFullDate(selectedDate, locale)}
                 </h3>
               </div>
               <BubbleButton
@@ -257,7 +257,7 @@ export function MonthlyCalendarView({
                 onClick={() => onJumpToDaily(selectedDate)}
                 className="text-xs font-semibold"
               >
-                Open Day
+                {t.monthly.jumpToDaily}
                 <ArrowRight className="h-3.5 w-3.5" />
               </BubbleButton>
             </div>
@@ -319,25 +319,25 @@ export function MonthlyCalendarView({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 glass-wine-hero rounded-xl">
-                <div className="text-[#F5EBD0]/75">Deep Work</div>
+                <div className="text-[#F5EBD0]/75">{t.monthly.studyHours}</div>
                 <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#F5EBD0]">
                   {monthSummary.totalHours}h
                 </div>
               </div>
               <div className="p-3 glass-subcard rounded-xl">
-                <div className="text-[#1F1215]/60">Avg Energy</div>
+                <div className="text-[#1F1215]/60">{t.monthly.avgEnergy}</div>
                 <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#2D5F4E]">
                   {monthSummary.avgEnergy}/5
                 </div>
               </div>
               <div className="p-3 glass-subcard rounded-xl">
-                <div className="text-[#1F1215]/60">Assignments</div>
+                <div className="text-[#1F1215]/60">{t.monthly.assignmentsDone}</div>
                 <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#1F1215]">
                   {monthSummary.completedAssignments}/{monthSummary.totalAssignments}
                 </div>
               </div>
               <div className="p-3 glass-subcard rounded-xl">
-                <div className="text-[#1F1215]/60">Tasks Done</div>
+                <div className="text-[#1F1215]/60">{t.monthly.tasksCompleted}</div>
                 <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#1F1215]">
                   {monthSummary.completedTasks}
                 </div>

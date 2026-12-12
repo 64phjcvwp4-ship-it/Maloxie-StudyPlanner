@@ -1,13 +1,75 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth';
+import {
+  doc,
+  Firestore,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
+export const STAY_SIGNED_IN_KEY = 'maloxie-stay-signed-in';
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const configWithOptionalDb = firebaseConfig as typeof firebaseConfig & {
+  firestoreDatabaseId?: string;
+};
+const databaseId = configWithOptionalDb.firestoreDatabaseId;
+
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      databaseId
+    );
+  } catch {
+    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
+
+export function getStoredStaySignedIn(): boolean {
+  try {
+    const raw = localStorage.getItem(STAY_SIGNED_IN_KEY);
+    return raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export async function applyAuthPersistence(staySignedIn: boolean): Promise<void> {
+  try {
+    await setPersistence(
+      auth,
+      staySignedIn ? browserLocalPersistence : browserSessionPersistence
+    );
+  } catch {
+    // Ignore persistence errors in restricted private-browsing sandboxes
+  }
+}
+
+export const authPersistenceReady = applyAuthPersistence(getStoredStaySignedIn());
+
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const switchAccountProvider = new GoogleAuthProvider();
+switchAccountProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -62,6 +124,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

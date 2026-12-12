@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   Brain,
@@ -11,6 +11,7 @@ import {
   Target,
   Trash2,
 } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
 import { PlannerStore } from '../hooks/usePlannerStore';
 import { BubbleButton } from './BubbleButton';
 import { formatReadableDate, getMondayOfWeek, todayKey } from '../utils/dates';
@@ -66,6 +67,7 @@ const STUDY_TECHNIQUES = [
 ];
 
 export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProps) {
+  const { t } = useLanguage();
   const { subjects, goals, wins, quotes, weeklyReviews } = store.state;
   const monday = getMondayOfWeek(selectedDate);
   const today = todayKey();
@@ -87,6 +89,21 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
   const [srTopic, setSrTopic] = useState('');
   const [srSubject, setSrSubject] = useState(subjects[0]?.id || '');
   const [srLastTopic, setSrLastTopic] = useState<string | null>(null);
+  const srTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (srTimerRef.current !== null) {
+        window.clearTimeout(srTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!subjects.some((s) => s.id === srSubject)) {
+      setSrSubject(subjects[0]?.id || '');
+    }
+  }, [subjects, srSubject]);
 
   const activeQuote = quotes[quoteIndex % Math.max(1, quotes.length)];
 
@@ -133,7 +150,10 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
     store.scheduleSpacedRepetition(topic, srSubject || subjects[0]?.id || '', today);
     setSrTopic('');
     setSrLastTopic(topic);
-    setTimeout(() => setSrLastTopic(null), 5000);
+    if (srTimerRef.current !== null) {
+      window.clearTimeout(srTimerRef.current);
+    }
+    srTimerRef.current = window.setTimeout(() => setSrLastTopic(null), 5000);
   };
 
   const semesterGoals = goals.filter((g) => g.scope === 'Semester');
@@ -499,11 +519,15 @@ export function ReviewMasteryView({ store, selectedDate }: ReviewMasteryViewProp
                 className="px-2.5 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
                 aria-label="Spaced review subject"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code}
-                  </option>
-                ))}
+                {subjects.length === 0 ? (
+                  <option value="">{t.examples.generalSubject}</option>
+                ) : (
+                  subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <BubbleButton

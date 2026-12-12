@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
@@ -8,6 +8,7 @@ import {
   GripVertical,
   Plus,
 } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
 import { PlannerStore } from '../hooks/usePlannerStore';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
 import { Priority } from '../types/planner';
@@ -37,7 +38,8 @@ export function WeeklyPlannerView({
   onOpenPrint,
 }: WeeklyPlannerViewProps) {
   const { subjects, tasks, timeBlocks, goals } = store.state;
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const { locale, t } = useLanguage();
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
   const monday = getMondayOfWeek(selectedDate);
   const weekDays = getWeekDays(monday);
   const today = todayKey();
@@ -45,11 +47,30 @@ export function WeeklyPlannerView({
   const [subjectFilter, setSubjectFilter] = useState<string>('All');
   const [dragDay, setDragDay] = useState<string | null>(null);
   const [copiedWeek, setCopiedWeek] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   const [quickTaskDay, setQuickTaskDay] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickSubject, setQuickSubject] = useState(subjects[0]?.id || '');
   const [quickPriority, setQuickPriority] = useState<Priority>('Medium');
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const firstId = subjects[0]?.id || '';
+    if (!subjects.some((s) => s.id === quickSubject)) {
+      setQuickSubject(firstId);
+    }
+    if (subjectFilter !== 'All' && !subjects.some((s) => s.id === subjectFilter)) {
+      setSubjectFilter('All');
+    }
+  }, [subjects, quickSubject, subjectFilter]);
 
   const unscheduledTasks = tasks.filter((t) => {
     if (t.scheduledDate) return false;
@@ -64,7 +85,10 @@ export function WeeklyPlannerView({
     const ok = await copyTextToClipboard(tsv);
     if (ok) {
       setCopiedWeek(true);
-      setTimeout(() => setCopiedWeek(false), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedWeek(false), 2000);
     }
   };
 
@@ -120,7 +144,7 @@ export function WeeklyPlannerView({
               onClick={() => onSelectDate(todayKey())}
               className="text-xs font-semibold"
             >
-              This Week
+              {t.weekly.thisWeek}
             </BubbleButton>
             <BubbleIconButton
               tone="glass"
@@ -134,10 +158,10 @@ export function WeeklyPlannerView({
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-[#1F1215]">
-              Week of {formatReadableDate(monday)}
+              {t.weekly.weekOf} {formatReadableDate(monday, locale)}
             </h2>
             <p className="text-xs text-[#1F1215]/60">
-              Drag tasks or blocks across days, or copy the full week directly into Google Sheets.
+              {t.weekly.subtitle}
             </p>
           </div>
         </div>
@@ -149,7 +173,7 @@ export function WeeklyPlannerView({
             className="px-3 py-2 text-xs bg-white/80 border border-[#7F011F]/15 rounded-xl"
             aria-label="Filter week by subject"
           >
-            <option value="All">All Subjects</option>
+            <option value="All">{t.weekly.allSubjects}</option>
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.code} · {s.name}
@@ -164,7 +188,7 @@ export function WeeklyPlannerView({
             className="text-xs font-semibold"
           >
             {copiedWeek ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copiedWeek ? 'Copied Week for Sheets' : 'Copy Week for Sheets'}
+            {copiedWeek ? t.weekly.copiedWeek : t.weekly.copyWeek}
           </BubbleButton>
         </div>
       </div>
@@ -172,7 +196,7 @@ export function WeeklyPlannerView({
       {/* Weekly Goals Strip */}
       {weeklyGoals.length > 0 && (
         <div className="glass-wine-hero rounded-2xl px-5 py-3.5 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <span className="text-xs font-semibold text-[#F5EBD0]">Weekly Goals:</span>
+          <span className="text-xs font-semibold text-[#F5EBD0]">{t.weekly.weeklyGoals}</span>
           {weeklyGoals.map((g) => (
             <label key={g.id} className="inline-flex items-center gap-2 text-xs cursor-pointer">
               <input
@@ -194,13 +218,13 @@ export function WeeklyPlannerView({
       <div className="glass-board rounded-2xl px-5 py-4">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-display text-sm font-semibold text-[#1F1215]">
-            Unscheduled Task Backlog ({unscheduledTasks.length})
+            {t.weekly.unscheduledBacklog} ({unscheduledTasks.length})
           </h3>
-          <span className="text-xs text-[#1F1215]/50">Drag any item into a day column below</span>
+          <span className="text-xs text-[#1F1215]/50">{t.weekly.dragHint}</span>
         </div>
         {unscheduledTasks.length === 0 ? (
           <p className="text-xs text-[#1F1215]/45">
-            All filtered tasks are assigned to days this week.
+            {t.weekly.allAssigned}
           </p>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -326,11 +350,15 @@ export function WeeklyPlannerView({
                       onChange={(e) => setQuickSubject(e.target.value)}
                       className="flex-1 px-1.5 py-1 text-[11px] bg-white border border-[#7F011F]/15 rounded-lg"
                     >
-                      {subjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.code}
-                        </option>
-                      ))}
+                      {subjects.length === 0 ? (
+                        <option value="">{t.examples.generalSubject}</option>
+                      ) : (
+                        subjects.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.code}
+                          </option>
+                        ))
+                      )}
                     </select>
                     <select
                       value={quickPriority}

@@ -1,7 +1,26 @@
+const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isValidDateKey(key: string): boolean {
+  if (typeof key !== 'string') return false;
+  const match = DATE_KEY_RE.exec(key);
+  if (!match) return false;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const parsed = new Date(y, m - 1, d);
+  return (
+    parsed.getFullYear() === y &&
+    parsed.getMonth() === m - 1 &&
+    parsed.getDate() === d
+  );
+}
+
 export function toDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
+  const safe = Number.isFinite(date.getTime()) ? date : new Date();
+  const y = safe.getFullYear();
+  const m = String(safe.getMonth() + 1).padStart(2, '0');
+  const d = String(safe.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
@@ -10,13 +29,18 @@ export function todayKey(): string {
 }
 
 export function parseDateKey(key: string): Date {
-  const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+  if (isValidDateKey(key)) {
+    const [, y, m, d] = DATE_KEY_RE.exec(key)!;
+    return new Date(Number(y), Number(m) - 1, Number(d));
+  }
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
 export function addDays(key: string, delta: number): string {
   const d = parseDateKey(key);
-  d.setDate(d.getDate() + delta);
+  const safeDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  d.setDate(d.getDate() + safeDelta);
   return toDateKey(d);
 }
 
@@ -33,7 +57,7 @@ export function getWeekDays(mondayKey: string): string[] {
 }
 
 export function getMonthKey(key: string): string {
-  return key.slice(0, 7);
+  return isValidDateKey(key) ? key.slice(0, 7) : todayKey().slice(0, 7);
 }
 
 export function getMonthGridDays(year: number, monthIndex0: number): {
@@ -41,9 +65,11 @@ export function getMonthGridDays(year: number, monthIndex0: number): {
   inMonth: boolean;
   dayNum: number;
 }[] {
-  const firstDay = new Date(year, monthIndex0, 1);
+  const safeYear = Number.isFinite(year) ? year : new Date().getFullYear();
+  const safeMonth = Number.isFinite(monthIndex0) ? monthIndex0 : new Date().getMonth();
+  const firstDay = new Date(safeYear, safeMonth, 1);
   const startOffset = (firstDay.getDay() + 6) % 7; // Monday=0 .. Sunday=6
-  const startDate = new Date(year, monthIndex0, 1 - startOffset);
+  const startDate = new Date(safeYear, safeMonth, 1 - startOffset);
   const cells: { dateKey: string; inMonth: boolean; dayNum: number }[] = [];
 
   for (let i = 0; i < 42; i++) {
@@ -51,7 +77,7 @@ export function getMonthGridDays(year: number, monthIndex0: number): {
     cur.setDate(startDate.getDate() + i);
     cells.push({
       dateKey: toDateKey(cur),
-      inMonth: cur.getMonth() === monthIndex0,
+      inMonth: cur.getMonth() === safeMonth,
       dayNum: cur.getDate(),
     });
   }
@@ -64,18 +90,18 @@ export function daysUntil(targetKey: string, fromKey = todayKey()): number {
   return Math.round((b - a) / 86400000);
 }
 
-export function formatReadableDate(key: string): string {
+export function formatReadableDate(key: string, locale = 'en-US'): string {
   const d = parseDateKey(key);
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(locale, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
   });
 }
 
-export function formatFullDate(key: string): string {
+export function formatFullDate(key: string, locale = 'en-US'): string {
   const d = parseDateKey(key);
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(locale, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -83,22 +109,25 @@ export function formatFullDate(key: string): string {
   });
 }
 
-export function formatMonthTitle(year: number, monthIndex0: number): string {
-  return new Date(year, monthIndex0, 1).toLocaleDateString('en-US', {
+export function formatMonthTitle(year: number, monthIndex0: number, locale = 'en-US'): string {
+  const safeYear = Number.isFinite(year) ? year : new Date().getFullYear();
+  const safeMonth = Number.isFinite(monthIndex0) ? monthIndex0 : new Date().getMonth();
+  return new Date(safeYear, safeMonth, 1).toLocaleDateString(locale, {
     month: 'long',
     year: 'numeric',
   });
 }
 
 export function formatHourLabel(hour: number): string {
-  const whole = Math.floor(hour);
-  const mins = Math.round((hour - whole) * 60);
+  const safeHour = Number.isFinite(hour) ? hour : 9;
+  const whole = Math.floor(safeHour);
+  const mins = Math.round((safeHour - whole) * 60);
   const suffix = whole >= 12 ? 'PM' : 'AM';
   const h12 = whole % 12 === 0 ? 12 : whole % 12;
   return `${h12}:${String(mins).padStart(2, '0')} ${suffix}`;
 }
 
 export function formatHours(mins: number): string {
-  const hrs = mins / 60;
-  return hrs >= 10 ? hrs.toFixed(1) : hrs.toFixed(1);
+  const safeMins = Number.isFinite(mins) ? Math.max(0, mins) : 0;
+  return (safeMins / 60).toFixed(1);
 }

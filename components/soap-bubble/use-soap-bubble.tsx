@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -121,9 +122,9 @@ export function SoapBubbleMaterial({
 }: SoapBubbleMaterialProps & { children?: ReactNode }) {
   const outer = useContext(MaterialContext);
   const [own] = splitMaterial(material);
-  return (
-    <MaterialContext.Provider value={{ ...outer, ...own }}>{children}</MaterialContext.Provider>
-  );
+  const serializedOwn = JSON.stringify(own);
+  const value = useMemo(() => ({ ...outer, ...own }), [outer, serializedOwn]);
+  return <MaterialContext.Provider value={value}>{children}</MaterialContext.Provider>;
 }
 
 /**
@@ -134,17 +135,23 @@ function useColorScheme(host: RefObject<HTMLElement | null>) {
   const [scheme, setScheme] = useState<'light' | 'dark'>('light');
   useEffect(() => {
     const query = matchMedia('(prefers-color-scheme: dark)');
+    const themeHost = host.current?.closest('[data-theme]');
     const read = () => {
-      const theme = host.current?.closest('[data-theme]')?.getAttribute('data-theme');
+      const theme = themeHost?.getAttribute('data-theme') ?? document.documentElement.getAttribute('data-theme');
       setScheme(theme === 'dark' || (theme !== 'light' && query.matches) ? 'dark' : 'light');
     };
     read();
     const observer = new MutationObserver(read);
     observer.observe(document.documentElement, {
       attributes: true,
-      subtree: true,
       attributeFilter: ['data-theme'],
     });
+    if (themeHost && themeHost !== document.documentElement) {
+      observer.observe(themeHost, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+    }
     query.addEventListener('change', read);
     return () => {
       observer.disconnect();
@@ -274,7 +281,7 @@ export function useSoapBubble({
   const backdropElement = backdrop && 'current' in backdrop ? backdrop.current : (backdrop ?? null);
   useEffect(() => {
     engine.current?.setBackdrop(backdropElement);
-  });
+  }, [backdropElement]);
 
   useEffect(() => {
     if (!interactive) return;

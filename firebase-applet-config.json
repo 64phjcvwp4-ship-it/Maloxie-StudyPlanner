@@ -1,12 +1,11 @@
 {
-  "projectId": "deft-valve-1g33w",
-  "appId": "1:770678923988:web:5182477f77a85bfab85141",
-  "apiKey": "AIzaSyCBg-zMVEZiPxexzgokqWIKp6S96o5_Fos",
-  "authDomain": "deft-valve-1g33w.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-maloxie-a1d5a059-f228-4dfc-b309-fd8c3fec33c9",
-  "storageBucket": "deft-valve-1g33w.firebasestorage.app",
-  "messagingSenderId": "770678923988",
+  "projectId": "gen-lang-client-0424350410",
+  "appId": "1:666088078878:web:b55c1b9f7eadb66ea9380f",
+  "apiKey": "AIzaSyA8LrbpNkromuqf47RV4wrw2Gtd8EyrGyk",
+  "authDomain": "gen-lang-client-0424350410.firebaseapp.com",
+  "storageBucket": "gen-lang-client-0424350410.firebasestorage.app",
+  "messagingSenderId": "666088078878",
   "measurementId": "",
-  "oAuthClientId": "770678923988-kvhonl0s7mi5m4dtrujj0suh81nksm8r.apps.googleusercontent.com",
+  "oAuthClientId": "666088078878-9q1gup7jijb0i0vlemfttmpse539j5gh.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

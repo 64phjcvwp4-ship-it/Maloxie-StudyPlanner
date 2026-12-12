@@ -28,7 +28,14 @@ import {
   WeeklyReview,
   WinItem,
 } from '../types/planner';
-import { addDays, getMondayOfWeek, getMonthKey, getWeekDays, todayKey } from '../utils/dates';
+import {
+  addDays,
+  getMondayOfWeek,
+  getMonthKey,
+  getWeekDays,
+  isValidDateKey,
+  todayKey,
+} from '../utils/dates';
 
 const STORAGE_KEY = 'maloxie-study-planner-v1';
 
@@ -94,6 +101,11 @@ function sanitizePlannerPayload(planner: PlannerState) {
 
 function parseRemotePlannerState(raw: Record<string, unknown>): PlannerState {
   const blank = createBlankState();
+  const rawSettings =
+    raw.pomodoroSettings && typeof raw.pomodoroSettings === 'object'
+      ? (raw.pomodoroSettings as Partial<PlannerState['pomodoroSettings']>)
+      : {};
+  const rawGoal = Number(raw.dailyStudyGoalHours);
   return {
     subjects: Array.isArray(raw.subjects) ? (raw.subjects as Subject[]) : blank.subjects,
     tasks: Array.isArray(raw.tasks) ? (raw.tasks as Task[]) : blank.tasks,
@@ -104,7 +116,7 @@ function parseRemotePlannerState(raw: Record<string, unknown>): PlannerState {
     grades: Array.isArray(raw.grades) ? (raw.grades as GradeItem[]) : blank.grades,
     resources: Array.isArray(raw.resources) ? (raw.resources as ResourceItem[]) : blank.resources,
     dailyEntries:
-      raw.dailyEntries && typeof raw.dailyEntries === 'object'
+      raw.dailyEntries && typeof raw.dailyEntries === 'object' && !Array.isArray(raw.dailyEntries)
         ? (raw.dailyEntries as Record<string, DailyEntry>)
         : blank.dailyEntries,
     distractions: Array.isArray(raw.distractions)
@@ -112,24 +124,25 @@ function parseRemotePlannerState(raw: Record<string, unknown>): PlannerState {
       : blank.distractions,
     breaks: Array.isArray(raw.breaks) ? (raw.breaks as BreakPlan[]) : blank.breaks,
     weeklyReviews:
-      raw.weeklyReviews && typeof raw.weeklyReviews === 'object'
+      raw.weeklyReviews && typeof raw.weeklyReviews === 'object' && !Array.isArray(raw.weeklyReviews)
         ? (raw.weeklyReviews as Record<string, WeeklyReview>)
         : blank.weeklyReviews,
     monthlyNotes:
-      raw.monthlyNotes && typeof raw.monthlyNotes === 'object'
+      raw.monthlyNotes && typeof raw.monthlyNotes === 'object' && !Array.isArray(raw.monthlyNotes)
         ? (raw.monthlyNotes as Record<string, string>)
         : blank.monthlyNotes,
     goals: Array.isArray(raw.goals) ? (raw.goals as GoalItem[]) : blank.goals,
     wins: Array.isArray(raw.wins) ? (raw.wins as WinItem[]) : blank.wins,
     quotes: Array.isArray(raw.quotes) ? (raw.quotes as QuoteItem[]) : blank.quotes,
     dailyStudyGoalHours:
-      typeof raw.dailyStudyGoalHours === 'number'
-        ? raw.dailyStudyGoalHours
+      Number.isFinite(rawGoal) && rawGoal >= 0.5 && rawGoal <= 16
+        ? rawGoal
         : blank.dailyStudyGoalHours,
-    pomodoroSettings:
-      raw.pomodoroSettings && typeof raw.pomodoroSettings === 'object'
-        ? (raw.pomodoroSettings as PlannerState['pomodoroSettings'])
-        : blank.pomodoroSettings,
+    pomodoroSettings: {
+      workMins: Math.min(180, Math.max(1, Math.round(Number(rawSettings.workMins) || blank.pomodoroSettings.workMins))),
+      shortBreakMins: Math.min(60, Math.max(1, Math.round(Number(rawSettings.shortBreakMins) || blank.pomodoroSettings.shortBreakMins))),
+      longBreakMins: Math.min(90, Math.max(1, Math.round(Number(rawSettings.longBreakMins) || blank.pomodoroSettings.longBreakMins))),
+    },
   };
 }
 
@@ -137,26 +150,22 @@ function loadInitialState(): PlannerState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as PlannerState;
-      if (parsed && Array.isArray(parsed.subjects)) {
-        return parsed;
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parseRemotePlannerState(parsed as Record<string, unknown>);
       }
     }
   } catch {
-    // Fallback to seed state
+    // Fallback to blank state
   }
-  return createSeedState();
+  return createBlankState();
 }
 
 export function usePlannerStore() {
   const { user, authReady } = useAuth();
   const [state, setRawState] = useState<PlannerState>(loadInitialState);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('local');
-  const [asyncError, setAsyncError] = useState<Error | null>(null);
-
-  if (asyncError) {
-    throw asyncError;
-  }
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
 
   const stateRef = useRef<PlannerState>(state);
   stateRef.current = state;
@@ -192,12 +201,27 @@ export function usePlannerStore() {
         writeTimerRef.current = null;
       }
       setCloudSyncStatus('local');
+      setCloudSyncError(null);
       return;
     }
 
     const docPath = `users/${user.uid}/planner/state`;
     const docRef = doc(db, 'users', user.uid, 'planner', 'state');
     setCloudSyncStatus('syncing');
+
+    const reportSyncIssue = (err: unknown, op: OperationType) => {
+      setCloudSyncStatus('error');
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Cloud sync paused; your changes remain saved locally.';
+      setCloudSyncError(message);
+      try {
+        handleFirestoreError(err, op, docPath);
+      } catch {
+        // Logged by handleFirestoreError; keep UI running with local persistence
+      }
+    };
 
     const unsubscribe = onSnapshot(
       docRef,
@@ -214,14 +238,10 @@ export function usePlannerStore() {
             .then(() => {
               cloudDocExistsRef.current = true;
               setCloudSyncStatus('synced');
+              setCloudSyncError(null);
             })
             .catch((err) => {
-              setCloudSyncStatus('error');
-              try {
-                handleFirestoreError(err, OperationType.CREATE, docPath);
-              } catch (wrapped) {
-                setAsyncError(wrapped as Error);
-              }
+              reportSyncIssue(err, OperationType.CREATE);
             });
           return;
         }
@@ -237,14 +257,10 @@ export function usePlannerStore() {
           setRawState(remote);
         }
         setCloudSyncStatus('synced');
+        setCloudSyncError(null);
       },
       (error) => {
-        setCloudSyncStatus('error');
-        try {
-          handleFirestoreError(error, OperationType.GET, docPath);
-        } catch (wrapped) {
-          setAsyncError(wrapped as Error);
-        }
+        reportSyncIssue(error, OperationType.GET);
       }
     );
 
@@ -292,17 +308,23 @@ export function usePlannerStore() {
           cloudDocExistsRef.current = true;
           lastSavedSeqRef.current = targetSeq;
           setCloudSyncStatus('synced');
+          setCloudSyncError(null);
         })
         .catch((err) => {
           setCloudSyncStatus('error');
+          setCloudSyncError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Cloud sync failed; your changes remain saved locally.'
+          );
           try {
             handleFirestoreError(
               err,
               cloudDocExistsRef.current ? OperationType.UPDATE : OperationType.CREATE,
               docPath
             );
-          } catch (wrapped) {
-            setAsyncError(wrapped as Error);
+          } catch {
+            // Logged by handleFirestoreError; avoid crashing React tree on transient network failure
           }
         });
     }, 450);
@@ -322,28 +344,31 @@ export function usePlannerStore() {
 
     const minsByDate = new Map<string, number>();
     for (const s of state.sessions) {
-      minsByDate.set(s.date, (minsByDate.get(s.date) || 0) + s.durationMinutes);
+      if (!isValidDateKey(s.date)) continue;
+      const mins = Number(s.durationMinutes);
+      if (!Number.isFinite(mins) || mins <= 0) continue;
+      minsByDate.set(s.date, (minsByDate.get(s.date) || 0) + mins);
     }
 
     const todayMinutes = minsByDate.get(today) || 0;
     const weekMinutes = state.sessions
       .filter((s) => weekDays.has(s.date))
-      .reduce((acc, s) => acc + s.durationMinutes, 0);
+      .reduce((acc, s) => acc + (Number(s.durationMinutes) || 0), 0);
     const monthMinutes = state.sessions
-      .filter((s) => s.date.startsWith(currentMonth))
-      .reduce((acc, s) => acc + s.durationMinutes, 0);
+      .filter((s) => typeof s.date === 'string' && s.date.startsWith(currentMonth))
+      .reduce((acc, s) => acc + (Number(s.durationMinutes) || 0), 0);
 
-    // Current study streak (counts consecutive days up to today, or starting yesterday if today has 0 mins yet)
+    // Current study streak (bounded to prevent runaway loops on malformed keys)
     let streak = 0;
     let cursor = (minsByDate.get(today) || 0) > 0 ? today : addDays(today, -1);
-    while ((minsByDate.get(cursor) || 0) > 0) {
+    while (streak < 3650 && isValidDateKey(cursor) && (minsByDate.get(cursor) || 0) > 0) {
       streak += 1;
       cursor = addDays(cursor, -1);
     }
 
     // Longest streak across all recorded dates
     const sortedDates = Array.from(minsByDate.entries())
-      .filter(([, mins]) => mins > 0)
+      .filter(([d, mins]) => mins > 0 && isValidDateKey(d))
       .map(([d]) => d)
       .sort();
     let longestStreak = 0;
@@ -368,450 +393,647 @@ export function usePlannerStore() {
     };
   }, [state.sessions]);
 
+  const dismissCloudSyncError = useCallback(() => {
+    setCloudSyncError(null);
+  }, []);
+
   // Helper to get or initialize daily entry
-  const getDailyEntry = (dateKey: string): DailyEntry => {
-    return (
-      state.dailyEntries[dateKey] || {
-        date: dateKey,
-        top3: [],
-        energy: { morning: 3, afternoon: 3, evening: 3 },
-        energyNote: '',
-      }
-    );
-  };
+  const getDailyEntry = useCallback(
+    (dateKey: string): DailyEntry => {
+      return (
+        stateRef.current.dailyEntries[dateKey] || {
+          date: dateKey,
+          top3: [],
+          energy: { morning: 3, afternoon: 3, evening: 3 },
+          energyNote: '',
+        }
+      );
+    },
+    []
+  );
 
   // Subjects & Topics
-  const addSubject = (subject: Omit<Subject, 'id' | 'topics'>) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: [...prev.subjects, { ...subject, id: uid('subj'), topics: [] }],
-    }));
-  };
+  const addSubject = useCallback(
+    (subject: Omit<Subject, 'id' | 'topics'>) => {
+      setState((prev) => ({
+        ...prev,
+        subjects: [...prev.subjects, { ...subject, id: uid('subj'), topics: [] }],
+      }));
+    },
+    [setState]
+  );
 
-  const deleteSubject = (subjectId: string) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: prev.subjects.filter((s) => s.id !== subjectId),
-    }));
-  };
+  const deleteSubject = useCallback(
+    (subjectId: string) => {
+      setState((prev) => ({
+        ...prev,
+        subjects: prev.subjects.filter((s) => s.id !== subjectId),
+      }));
+    },
+    [setState]
+  );
 
-  const addTopic = (subjectId: string, title: string) => {
-    if (!title.trim()) return;
-    setState((prev) => ({
-      ...prev,
-      subjects: prev.subjects.map((s) =>
-        s.id === subjectId
-          ? {
-              ...s,
-              topics: [...s.topics, { id: uid('top'), title: title.trim(), status: 'Not Started' }],
-            }
-          : s
-      ),
-    }));
-  };
+  const addTopic = useCallback(
+    (subjectId: string, title: string) => {
+      if (!title.trim()) return;
+      setState((prev) => ({
+        ...prev,
+        subjects: prev.subjects.map((s) =>
+          s.id === subjectId
+            ? {
+                ...s,
+                topics: [...s.topics, { id: uid('top'), title: title.trim(), status: 'Not Started' }],
+              }
+            : s
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const updateTopicStatus = (subjectId: string, topicId: string, status: TopicStatus) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: prev.subjects.map((s) =>
-        s.id === subjectId
-          ? {
-              ...s,
-              topics: s.topics.map((t) => (t.id === topicId ? { ...t, status } : t)),
-            }
-          : s
-      ),
-    }));
-  };
+  const updateTopicStatus = useCallback(
+    (subjectId: string, topicId: string, status: TopicStatus) => {
+      setState((prev) => ({
+        ...prev,
+        subjects: prev.subjects.map((s) =>
+          s.id === subjectId
+            ? {
+                ...s,
+                topics: s.topics.map((t) => (t.id === topicId ? { ...t, status } : t)),
+              }
+            : s
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteTopic = (subjectId: string, topicId: string) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: prev.subjects.map((s) =>
-        s.id === subjectId
-          ? { ...s, topics: s.topics.filter((t) => t.id !== topicId) }
-          : s
-      ),
-    }));
-  };
+  const deleteTopic = useCallback(
+    (subjectId: string, topicId: string) => {
+      setState((prev) => ({
+        ...prev,
+        subjects: prev.subjects.map((s) =>
+          s.id === subjectId
+            ? { ...s, topics: s.topics.filter((t) => t.id !== topicId) }
+            : s
+        ),
+      }));
+    },
+    [setState]
+  );
 
   // Tasks
-  const addTask = (task: Omit<Task, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: [{ ...task, id: uid('task') }, ...prev.tasks],
-    }));
-  };
+  const addTask = useCallback(
+    (task: Omit<Task, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        tasks: [{ ...task, id: uid('task') }, ...prev.tasks],
+      }));
+    },
+    [setState]
+  );
 
-  const toggleTask = (taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)),
-    }));
-  };
+  const toggleTask = useCallback(
+    (taskId: string) => {
+      setState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)),
+      }));
+    },
+    [setState]
+  );
 
-  const updateTaskSchedule = (taskId: string, scheduledDate: string, scheduledHour?: number) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) =>
-        t.id === taskId ? { ...t, scheduledDate, scheduledHour } : t
-      ),
-    }));
-  };
+  const updateTaskSchedule = useCallback(
+    (taskId: string, scheduledDate: string, scheduledHour?: number) => {
+      setState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId ? { ...t, scheduledDate, scheduledHour } : t
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteTask = (taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.filter((t) => t.id !== taskId),
-    }));
-  };
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      setState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      }));
+    },
+    [setState]
+  );
 
   // Time blocks
-  const addTimeBlock = (block: Omit<TimeBlock, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      timeBlocks: [...prev.timeBlocks, { ...block, id: uid('tb') }],
-    }));
-  };
+  const addTimeBlock = useCallback(
+    (block: Omit<TimeBlock, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        timeBlocks: [...prev.timeBlocks, { ...block, id: uid('tb') }],
+      }));
+    },
+    [setState]
+  );
 
-  const toggleTimeBlock = (blockId: string) => {
-    setState((prev) => ({
-      ...prev,
-      timeBlocks: prev.timeBlocks.map((b) =>
-        b.id === blockId ? { ...b, completed: !b.completed } : b
-      ),
-    }));
-  };
+  const toggleTimeBlock = useCallback(
+    (blockId: string) => {
+      setState((prev) => ({
+        ...prev,
+        timeBlocks: prev.timeBlocks.map((b) =>
+          b.id === blockId ? { ...b, completed: !b.completed } : b
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const moveTimeBlock = (blockId: string, date: string, startHour: number) => {
-    setState((prev) => ({
-      ...prev,
-      timeBlocks: prev.timeBlocks.map((b) =>
-        b.id === blockId ? { ...b, date, startHour } : b
-      ),
-    }));
-  };
+  const moveTimeBlock = useCallback(
+    (blockId: string, date: string, startHour: number) => {
+      setState((prev) => ({
+        ...prev,
+        timeBlocks: prev.timeBlocks.map((b) =>
+          b.id === blockId ? { ...b, date, startHour } : b
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteTimeBlock = (blockId: string) => {
-    setState((prev) => ({
-      ...prev,
-      timeBlocks: prev.timeBlocks.filter((b) => b.id !== blockId),
-    }));
-  };
+  const deleteTimeBlock = useCallback(
+    (blockId: string) => {
+      setState((prev) => ({
+        ...prev,
+        timeBlocks: prev.timeBlocks.filter((b) => b.id !== blockId),
+      }));
+    },
+    [setState]
+  );
 
   // Study sessions & Pomodoro
-  const addSession = (session: Omit<StudySession, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      sessions: [{ ...session, id: uid('sess') }, ...prev.sessions],
-    }));
-  };
+  const addSession = useCallback(
+    (session: Omit<StudySession, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        sessions: [{ ...session, id: uid('sess') }, ...prev.sessions],
+      }));
+    },
+    [setState]
+  );
 
-  const deleteSession = (sessionId: string) => {
-    setState((prev) => ({
-      ...prev,
-      sessions: prev.sessions.filter((s) => s.id !== sessionId),
-    }));
-  };
+  const deleteSession = useCallback(
+    (sessionId: string) => {
+      setState((prev) => ({
+        ...prev,
+        sessions: prev.sessions.filter((s) => s.id !== sessionId),
+      }));
+    },
+    [setState]
+  );
 
-  const setDailyStudyGoalHours = (hours: number) => {
-    setState((prev) => ({
-      ...prev,
-      dailyStudyGoalHours: Math.max(0.5, Math.min(16, hours)),
-    }));
-  };
+  const setDailyStudyGoalHours = useCallback(
+    (hours: number) => {
+      setState((prev) => ({
+        ...prev,
+        dailyStudyGoalHours: Math.max(0.5, Math.min(16, hours)),
+      }));
+    },
+    [setState]
+  );
 
-  const setPomodoroSettings = (settings: PlannerState['pomodoroSettings']) => {
-    setState((prev) => ({ ...prev, pomodoroSettings: settings }));
-  };
+  const setPomodoroSettings = useCallback(
+    (settings: PlannerState['pomodoroSettings']) => {
+      setState((prev) => ({ ...prev, pomodoroSettings: settings }));
+    },
+    [setState]
+  );
 
   // Daily Top 3 & Energy
-  const upsertDailyEntry = (dateKey: string, updater: (entry: DailyEntry) => DailyEntry) => {
-    setState((prev) => {
-      const existing = prev.dailyEntries[dateKey] || {
-        date: dateKey,
-        top3: [],
-        energy: { morning: 3, afternoon: 3, evening: 3 },
-        energyNote: '',
-      };
-      return {
-        ...prev,
-        dailyEntries: {
-          ...prev.dailyEntries,
-          [dateKey]: updater(existing),
-        },
-      };
-    });
-  };
+  const upsertDailyEntry = useCallback(
+    (dateKey: string, updater: (entry: DailyEntry) => DailyEntry) => {
+      setState((prev) => {
+        const existing = prev.dailyEntries[dateKey] || {
+          date: dateKey,
+          top3: [],
+          energy: { morning: 3, afternoon: 3, evening: 3 },
+          energyNote: '',
+        };
+        return {
+          ...prev,
+          dailyEntries: {
+            ...prev.dailyEntries,
+            [dateKey]: updater(existing),
+          },
+        };
+      });
+    },
+    [setState]
+  );
 
   // Assignments
-  const addAssignment = (assignment: Omit<Assignment, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      assignments: [{ ...assignment, id: uid('asgn') }, ...prev.assignments],
-    }));
-  };
+  const addAssignment = useCallback(
+    (assignment: Omit<Assignment, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        assignments: [{ ...assignment, id: uid('asgn') }, ...prev.assignments],
+      }));
+    },
+    [setState]
+  );
 
-  const updateAssignmentStatus = (id: string, status: Assignment['status']) => {
-    setState((prev) => ({
-      ...prev,
-      assignments: prev.assignments.map((a) => (a.id === id ? { ...a, status } : a)),
-    }));
-  };
+  const updateAssignmentStatus = useCallback(
+    (id: string, status: Assignment['status']) => {
+      setState((prev) => ({
+        ...prev,
+        assignments: prev.assignments.map((a) => (a.id === id ? { ...a, status } : a)),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteAssignment = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      assignments: prev.assignments.filter((a) => a.id !== id),
-    }));
-  };
+  const deleteAssignment = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        assignments: prev.assignments.filter((a) => a.id !== id),
+      }));
+    },
+    [setState]
+  );
 
   // Exams
-  const addExam = (exam: Omit<Exam, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      exams: [...prev.exams, { ...exam, id: uid('exam') }],
-    }));
-  };
+  const addExam = useCallback(
+    (exam: Omit<Exam, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        exams: [...prev.exams, { ...exam, id: uid('exam') }],
+      }));
+    },
+    [setState]
+  );
 
-  const updateExamPrep = (id: string, prepProgress: number) => {
-    setState((prev) => ({
-      ...prev,
-      exams: prev.exams.map((e) => (e.id === id ? { ...e, prepProgress } : e)),
-    }));
-  };
+  const updateExamPrep = useCallback(
+    (id: string, prepProgress: number) => {
+      setState((prev) => ({
+        ...prev,
+        exams: prev.exams.map((e) => (e.id === id ? { ...e, prepProgress } : e)),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteExam = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      exams: prev.exams.filter((e) => e.id !== id),
-    }));
-  };
+  const deleteExam = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        exams: prev.exams.filter((e) => e.id !== id),
+      }));
+    },
+    [setState]
+  );
 
   // Grades
-  const addGrade = (grade: Omit<GradeItem, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      grades: [{ ...grade, id: uid('gr') }, ...prev.grades],
-    }));
-  };
+  const addGrade = useCallback(
+    (grade: Omit<GradeItem, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        grades: [{ ...grade, id: uid('gr') }, ...prev.grades],
+      }));
+    },
+    [setState]
+  );
 
-  const deleteGrade = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      grades: prev.grades.filter((g) => g.id !== id),
-    }));
-  };
+  const deleteGrade = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        grades: prev.grades.filter((g) => g.id !== id),
+      }));
+    },
+    [setState]
+  );
 
   // Resources
-  const addResource = (res: Omit<ResourceItem, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      resources: [{ ...res, id: uid('res') }, ...prev.resources],
-    }));
-  };
+  const addResource = useCallback(
+    (res: Omit<ResourceItem, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        resources: [{ ...res, id: uid('res') }, ...prev.resources],
+      }));
+    },
+    [setState]
+  );
 
-  const updateResourceStatus = (id: string, status: ResourceItem['status']) => {
-    setState((prev) => ({
-      ...prev,
-      resources: prev.resources.map((r) => (r.id === id ? { ...r, status } : r)),
-    }));
-  };
+  const updateResourceStatus = useCallback(
+    (id: string, status: ResourceItem['status']) => {
+      setState((prev) => ({
+        ...prev,
+        resources: prev.resources.map((r) => (r.id === id ? { ...r, status } : r)),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteResource = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      resources: prev.resources.filter((r) => r.id !== id),
-    }));
-  };
+  const deleteResource = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        resources: prev.resources.filter((r) => r.id !== id),
+      }));
+    },
+    [setState]
+  );
 
   // Distractions & Breaks
-  const addDistraction = (log: Omit<DistractionLog, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      distractions: [{ ...log, id: uid('dist') }, ...prev.distractions],
-    }));
-  };
+  const addDistraction = useCallback(
+    (log: Omit<DistractionLog, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        distractions: [{ ...log, id: uid('dist') }, ...prev.distractions],
+      }));
+    },
+    [setState]
+  );
 
-  const deleteDistraction = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      distractions: prev.distractions.filter((d) => d.id !== id),
-    }));
-  };
+  const deleteDistraction = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        distractions: prev.distractions.filter((d) => d.id !== id),
+      }));
+    },
+    [setState]
+  );
 
-  const addBreak = (brk: Omit<BreakPlan, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      breaks: [...prev.breaks, { ...brk, id: uid('brk') }],
-    }));
-  };
+  const addBreak = useCallback(
+    (brk: Omit<BreakPlan, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        breaks: [...prev.breaks, { ...brk, id: uid('brk') }],
+      }));
+    },
+    [setState]
+  );
 
-  const toggleBreak = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      breaks: prev.breaks.map((b) => (b.id === id ? { ...b, completed: !b.completed } : b)),
-    }));
-  };
+  const toggleBreak = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        breaks: prev.breaks.map((b) => (b.id === id ? { ...b, completed: !b.completed } : b)),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteBreak = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      breaks: prev.breaks.filter((b) => b.id !== id),
-    }));
-  };
+  const deleteBreak = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        breaks: prev.breaks.filter((b) => b.id !== id),
+      }));
+    },
+    [setState]
+  );
 
   // Weekly Reviews & Monthly Notes
-  const saveWeeklyReview = (review: WeeklyReview) => {
-    setState((prev) => ({
-      ...prev,
-      weeklyReviews: {
-        ...prev.weeklyReviews,
-        [review.weekKey]: review,
-      },
-    }));
-  };
+  const saveWeeklyReview = useCallback(
+    (review: WeeklyReview) => {
+      setState((prev) => ({
+        ...prev,
+        weeklyReviews: {
+          ...prev.weeklyReviews,
+          [review.weekKey]: review,
+        },
+      }));
+    },
+    [setState]
+  );
 
-  const saveMonthlyNote = (monthKey: string, note: string) => {
-    setState((prev) => ({
-      ...prev,
-      monthlyNotes: {
-        ...prev.monthlyNotes,
-        [monthKey]: note,
-      },
-    }));
-  };
+  const saveMonthlyNote = useCallback(
+    (monthKey: string, note: string) => {
+      setState((prev) => ({
+        ...prev,
+        monthlyNotes: {
+          ...prev.monthlyNotes,
+          [monthKey]: note,
+        },
+      }));
+    },
+    [setState]
+  );
 
   // Goals, Wins, Quotes
-  const addGoal = (goal: Omit<GoalItem, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      goals: [{ ...goal, id: uid('goal') }, ...prev.goals],
-    }));
-  };
+  const addGoal = useCallback(
+    (goal: Omit<GoalItem, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        goals: [{ ...goal, id: uid('goal') }, ...prev.goals],
+      }));
+    },
+    [setState]
+  );
 
-  const updateGoalProgress = (id: string, progress: number) => {
-    setState((prev) => ({
-      ...prev,
-      goals: prev.goals.map((g) =>
-        g.id === id ? { ...g, progress, completed: progress >= 100 } : g
-      ),
-    }));
-  };
+  const updateGoalProgress = useCallback(
+    (id: string, progress: number) => {
+      setState((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === id ? { ...g, progress, completed: progress >= 100 } : g
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const toggleGoal = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      goals: prev.goals.map((g) =>
-        g.id === id
-          ? { ...g, completed: !g.completed, progress: !g.completed ? 100 : Math.min(g.progress, 90) }
-          : g
-      ),
-    }));
-  };
+  const toggleGoal = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) =>
+          g.id === id
+            ? { ...g, completed: !g.completed, progress: !g.completed ? 100 : Math.min(g.progress, 90) }
+            : g
+        ),
+      }));
+    },
+    [setState]
+  );
 
-  const deleteGoal = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      goals: prev.goals.filter((g) => g.id !== id),
-    }));
-  };
+  const deleteGoal = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        goals: prev.goals.filter((g) => g.id !== id),
+      }));
+    },
+    [setState]
+  );
 
-  const addWin = (win: Omit<WinItem, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      wins: [{ ...win, id: uid('win') }, ...prev.wins],
-    }));
-  };
+  const addWin = useCallback(
+    (win: Omit<WinItem, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        wins: [{ ...win, id: uid('win') }, ...prev.wins],
+      }));
+    },
+    [setState]
+  );
 
-  const deleteWin = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      wins: prev.wins.filter((w) => w.id !== id),
-    }));
-  };
+  const deleteWin = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        wins: prev.wins.filter((w) => w.id !== id),
+      }));
+    },
+    [setState]
+  );
 
-  const addQuote = (quote: Omit<QuoteItem, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      quotes: [{ ...quote, id: uid('q') }, ...prev.quotes],
-    }));
-  };
+  const addQuote = useCallback(
+    (quote: Omit<QuoteItem, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        quotes: [{ ...quote, id: uid('q') }, ...prev.quotes],
+      }));
+    },
+    [setState]
+  );
 
   // Spaced repetition batch schedule helper (Days +1, +3, +7, +21)
-  const scheduleSpacedRepetition = (topicTitle: string, subjectId: string, startDate: string) => {
-    const intervals = [1, 3, 7, 21];
-    const newTasks: Task[] = intervals.map((offset, idx) => ({
-      id: uid(`sr-${idx}`),
-      title: `Spaced Review (${offset}d): ${topicTitle}`,
-      subjectId,
-      priority: idx === 0 ? 'High' : 'Medium',
-      dueDate: addDays(startDate, offset),
-      scheduledDate: addDays(startDate, offset),
-      estimatedMinutes: 25,
-      completed: false,
-    }));
-    setState((prev) => ({
-      ...prev,
-      tasks: [...newTasks, ...prev.tasks],
-    }));
-  };
+  const scheduleSpacedRepetition = useCallback(
+    (topicTitle: string, subjectId: string, startDate: string) => {
+      const intervals = [1, 3, 7, 21];
+      const newTasks: Task[] = intervals.map((offset, idx) => ({
+        id: uid(`sr-${idx}`),
+        title: `Spaced Review (${offset}d): ${topicTitle}`,
+        subjectId,
+        priority: idx === 0 ? 'High' : 'Medium',
+        dueDate: addDays(startDate, offset),
+        scheduledDate: addDays(startDate, offset),
+        estimatedMinutes: 25,
+        completed: false,
+      }));
+      setState((prev) => ({
+        ...prev,
+        tasks: [...newTasks, ...prev.tasks],
+      }));
+    },
+    [setState]
+  );
 
-  const resetToSeed = () => setState(createSeedState());
-  const clearAllData = () => setState(createBlankState());
+  const resetToSeed = useCallback(() => setState(createSeedState()), [setState]);
+  const clearAllData = useCallback(() => setState(createBlankState()), [setState]);
 
-  return {
-    state,
-    metrics,
-    cloudSyncStatus,
-    getDailyEntry,
-    addSubject,
-    deleteSubject,
-    addTopic,
-    updateTopicStatus,
-    deleteTopic,
-    addTask,
-    toggleTask,
-    updateTaskSchedule,
-    deleteTask,
-    addTimeBlock,
-    toggleTimeBlock,
-    moveTimeBlock,
-    deleteTimeBlock,
-    addSession,
-    deleteSession,
-    setDailyStudyGoalHours,
-    setPomodoroSettings,
-    upsertDailyEntry,
-    addAssignment,
-    updateAssignmentStatus,
-    deleteAssignment,
-    addExam,
-    updateExamPrep,
-    deleteExam,
-    addGrade,
-    deleteGrade,
-    addResource,
-    updateResourceStatus,
-    deleteResource,
-    addDistraction,
-    deleteDistraction,
-    addBreak,
-    toggleBreak,
-    deleteBreak,
-    saveWeeklyReview,
-    saveMonthlyNote,
-    addGoal,
-    updateGoalProgress,
-    toggleGoal,
-    deleteGoal,
-    addWin,
-    deleteWin,
-    addQuote,
-    scheduleSpacedRepetition,
-    resetToSeed,
-    clearAllData,
-  };
+  return useMemo(
+    () => ({
+      state,
+      metrics,
+      cloudSyncStatus,
+      cloudSyncError,
+      dismissCloudSyncError,
+      getDailyEntry,
+      addSubject,
+      deleteSubject,
+      addTopic,
+      updateTopicStatus,
+      deleteTopic,
+      addTask,
+      toggleTask,
+      updateTaskSchedule,
+      deleteTask,
+      addTimeBlock,
+      toggleTimeBlock,
+      moveTimeBlock,
+      deleteTimeBlock,
+      addSession,
+      deleteSession,
+      setDailyStudyGoalHours,
+      setPomodoroSettings,
+      upsertDailyEntry,
+      addAssignment,
+      updateAssignmentStatus,
+      deleteAssignment,
+      addExam,
+      updateExamPrep,
+      deleteExam,
+      addGrade,
+      deleteGrade,
+      addResource,
+      updateResourceStatus,
+      deleteResource,
+      addDistraction,
+      deleteDistraction,
+      addBreak,
+      toggleBreak,
+      deleteBreak,
+      saveWeeklyReview,
+      saveMonthlyNote,
+      addGoal,
+      updateGoalProgress,
+      toggleGoal,
+      deleteGoal,
+      addWin,
+      deleteWin,
+      addQuote,
+      scheduleSpacedRepetition,
+      resetToSeed,
+      clearAllData,
+    }),
+    [
+      state,
+      metrics,
+      cloudSyncStatus,
+      cloudSyncError,
+      dismissCloudSyncError,
+      getDailyEntry,
+      addSubject,
+      deleteSubject,
+      addTopic,
+      updateTopicStatus,
+      deleteTopic,
+      addTask,
+      toggleTask,
+      updateTaskSchedule,
+      deleteTask,
+      addTimeBlock,
+      toggleTimeBlock,
+      moveTimeBlock,
+      deleteTimeBlock,
+      addSession,
+      deleteSession,
+      setDailyStudyGoalHours,
+      setPomodoroSettings,
+      upsertDailyEntry,
+      addAssignment,
+      updateAssignmentStatus,
+      deleteAssignment,
+      addExam,
+      updateExamPrep,
+      deleteExam,
+      addGrade,
+      deleteGrade,
+      addResource,
+      updateResourceStatus,
+      deleteResource,
+      addDistraction,
+      deleteDistraction,
+      addBreak,
+      toggleBreak,
+      deleteBreak,
+      saveWeeklyReview,
+      saveMonthlyNote,
+      addGoal,
+      updateGoalProgress,
+      toggleGoal,
+      deleteGoal,
+      addWin,
+      deleteWin,
+      addQuote,
+      scheduleSpacedRepetition,
+      resetToSeed,
+      clearAllData,
+    ]
+  );
 }
 
 export type PlannerStore = ReturnType<typeof usePlannerStore>;
