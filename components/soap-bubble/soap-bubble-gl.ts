@@ -277,7 +277,77 @@ export type SoapBubbleContext = {
   inFlight: (now: number) => number;
 };
 
-let shared: SoapBubbleContext | null | undefined;
+let shared: SoapBubbleContext | null = null;
+let sharedRetryAt = 0;
+let sharedRecoveryTimer = 0;
+let sharedRecoveryAttempts = 0;
+let offscreenLosses = 0;
+const contextListeners = new Set<() => void>();
+
+/**
+ * Subscribe to shared WebGL2 context rebuild/restoration events so every
+ * mounted surface can rebind and repaint its bubble film automatically.
+ */
+export function onSoapBubbleContextRestored(listener: () => void) {
+  contextListeners.add(listener);
+  return () => {
+    contextListeners.delete(listener);
+  };
+}
+
+function notifyContextRestored() {
+  contextListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Ignore individual listener failures so other surfaces still recover.
+    }
+  });
+}
+
+function pruneContextUploads(gl: WebGL2RenderingContext) {
+  for (const entry of backdrops.values()) {
+    entry.uploads.delete(gl);
+    for (const view of entry.covered.values()) view.uploads.delete(gl);
+  }
+}
+
+function scheduleSharedRecovery() {
+  if (sharedRecoveryTimer) return;
+  const delay = Math.min(2000, 120 * 2 ** Math.min(sharedRecoveryAttempts, 4));
+  sharedRecoveryAttempts++;
+  sharedRecoveryTimer = window.setTimeout(() => {
+    sharedRecoveryTimer = 0;
+    if (shared && !shared.gl.isContextLost()) {
+      sharedRecoveryAttempts = 0;
+      notifyContextRestored();
+      return;
+    }
+    const previous = shared;
+    shared = null;
+    if (previous) pruneContextUploads(previous.gl);
+    sharedRetryAt = 0;
+    const rebuilt = soapBubbleContext();
+    if (rebuilt) {
+      sharedRecoveryAttempts = 0;
+      notifyContextRestored();
+    } else if (sharedRecoveryAttempts < 8) {
+      scheduleSharedRecovery();
+    }
+  }, delay);
+}
+
+// Check health whenever the user returns to the app after backgrounding it.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (shared?.gl.isContextLost()) {
+      scheduleSharedRecovery();
+    } else if (shared) {
+      notifyContextRestored();
+    }
+  });
+}
 
 // Every surface over one backdrop asks for its box in the same task; the
 // box is read once and forgotten when the task's draws are handed over.
@@ -289,7 +359,23 @@ export function frameRect(element: Element) {
 }
 
 export function soapBubbleContext(): SoapBubbleContext | null {
-  if (shared === undefined) shared = createSoapBubbleContext(soapBubbleFragment, { paced: true });
+  if (shared && !shared.gl.isContextLost()) return shared;
+  if (shared && shared.gl.isContextLost()) {
+    pruneContextUploads(shared.gl);
+    shared = null;
+  }
+  const now = performance.now();
+  if (now < sharedRetryAt) return null;
+  const created = createSoapBubbleContext(soapBubbleFragment, {
+    paced: true,
+    isShared: true,
+  });
+  if (created) {
+    shared = created;
+    sharedRetryAt = 0;
+  } else {
+    sharedRetryAt = now + 500;
+  }
   return shared;
 }
 
@@ -311,7 +397,7 @@ let ownContextsAlive = 0;
 const ownContextCollected =
   typeof FinalizationRegistry === 'function'
     ? new FinalizationRegistry<null>(() => {
-        ownContextsAlive--;
+        ownContextsAlive = Math.max(0, ownContextsAlive - 1);
       })
     : null;
 
@@ -319,8 +405,10 @@ function releaseOwnContext(canvas: HTMLCanvasElement) {
   const context = ownContextsInUse.get(canvas);
   if (!context) return;
   ownContextsInUse.delete(canvas);
-  for (const entry of backdrops.values()) entry.uploads.delete(context.gl);
-  context.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  pruneContextUploads(context.gl);
+  if (!context.gl.isContextLost()) {
+    context.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
 }
 
 /**
@@ -329,11 +417,23 @@ function releaseOwnContext(canvas: HTMLCanvasElement) {
  * keeps the context it was first given, so a surface mounted on it again
  * (as React does in development) takes that context back.
  */
+export function soapBubbleExistingOwnContext(canvas: HTMLCanvasElement): SoapBubbleContext | null {
+  const existing = ownContextsInUse.get(canvas);
+  if (!existing || existing.gl.isContextLost()) return null;
+  return existing;
+}
+
 export function soapBubbleOwnContext(canvas: HTMLCanvasElement): SoapBubbleContext | null {
   if (!ownContexts) return null;
   const existing = ownContextsInUse.get(canvas);
-  if (existing) return existing;
-  for (const used of ownContextsInUse.keys()) if (!used.isConnected) releaseOwnContext(used);
+  if (existing) {
+    if (!existing.gl.isContextLost()) return existing;
+    if (canvas.isConnected) return null;
+    releaseOwnContext(canvas);
+  }
+  for (const used of ownContextsInUse.keys()) {
+    if (!used.isConnected) releaseOwnContext(used);
+  }
   if (ownContextsAlive >= ownContextLimit) return null;
   const context = createSoapBubbleContext(soapBubbleFragment, { surface: canvas });
   if (!context) return null;
@@ -358,19 +458,26 @@ export function createSoapBubbleContext(
   {
     paced = false,
     surface,
+    isShared = false,
   }: {
     paced?: boolean;
     /** A surface's own canvas, to draw in directly. */
     surface?: HTMLCanvasElement;
+    /** True only for the singleton shared context so it auto-recovers on loss. */
+    isShared?: boolean;
   } = {},
 ): SoapBubbleContext | null {
   // Off screen where possible, so the shared buffer is never composited.
-  const canvas: HTMLCanvasElement | OffscreenCanvas =
+  // Fall back to a regular HTMLCanvasElement if OffscreenCanvas lost context
+  // previously, since some browsers fail to restore lost OffscreenCanvas buffers.
+  const useOffscreen =
+    !surface && typeof OffscreenCanvas === 'function' && offscreenLosses === 0;
+  let canvas: HTMLCanvasElement | OffscreenCanvas =
     surface ??
-    (typeof OffscreenCanvas === 'function'
+    (useOffscreen
       ? new OffscreenCanvas(1024, 512)
       : Object.assign(document.createElement('canvas'), { width: 1024, height: 512 }));
-  const gl = canvas.getContext('webgl2', {
+  let gl = canvas.getContext('webgl2', {
     premultipliedAlpha: true,
     alpha: true,
     antialias: false,
@@ -379,7 +486,52 @@ export function createSoapBubbleContext(
     // outline stays from the last whole draw.
     preserveDrawingBuffer: !paced || Boolean(surface),
   });
+  if (!gl && useOffscreen) {
+    offscreenLosses++;
+    canvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 512 });
+    gl = canvas.getContext('webgl2', {
+      premultipliedAlpha: true,
+      alpha: true,
+      antialias: false,
+      preserveDrawingBuffer: !paced,
+    });
+  }
   if (!gl) return null;
+  if (gl.isContextLost()) return null;
+
+  const onContextLost = (event: Event) => {
+    event.preventDefault();
+    pruneContextUploads(gl!);
+    if (isShared) {
+      if (useOffscreen) offscreenLosses++;
+      if (shared && shared.gl === gl) shared = null;
+      scheduleSharedRecovery();
+    } else if (surface && ownContextsInUse.get(surface)?.gl === gl) {
+      // Keep the slot in ownContextsInUse until restored or disconnected so
+      // ownContextLimit does not block rebuilding on the same canvas.
+      linked = false;
+      failed = true;
+    }
+  };
+  const onContextRestored = () => {
+    if (isShared) {
+      sharedRecoveryAttempts = 0;
+      if (shared && shared.gl === gl) shared = null;
+      const rebuilt = soapBubbleContext();
+      if (rebuilt) notifyContextRestored();
+      else scheduleSharedRecovery();
+    } else if (surface && surface.isConnected) {
+      const rebuilt = createSoapBubbleContext(fragmentSource, { surface });
+      if (rebuilt) {
+        ownContextsInUse.set(surface, rebuilt);
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+        canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      }
+      notifyContextRestored();
+    }
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
+  canvas.addEventListener('webglcontextrestored', onContextRestored, false);
   // The driver compiles and links on its own thread while the lookup tables
   // are built here; nothing asks for the result until both are done. Paced,
   // the surfaces then ask each frame whether it is done rather than wait.
@@ -478,6 +630,13 @@ export function createSoapBubbleContext(
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   gl.generateMipmap(gl.TEXTURE_2D);
 
+  const maxTexSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
+  const maxViewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as ArrayLike<number> | null;
+  const maxViewportW = maxViewport ? Number(maxViewport[0]) || 4096 : 4096;
+  const maxViewportH = maxViewport ? Number(maxViewport[1]) || 4096 : 4096;
+  const maxBufferWidth = Math.max(512, Math.min(4096, maxTexSize, maxViewportW));
+  const maxBufferHeight = Math.max(256, Math.min(4096, maxTexSize, maxViewportH));
+
   const context: SoapBubbleContext = {
     gl,
     canvas,
@@ -486,9 +645,18 @@ export function createSoapBubbleContext(
     emptyTexture,
     flush: () => flush(),
     ready() {
+      if (gl.isContextLost()) {
+        if (isShared) {
+          if (shared && shared.gl === gl) shared = null;
+          scheduleSharedRecovery();
+        }
+        return false;
+      }
       if (linked) return true;
-      if (failed || !gl.getProgramParameter(program, parallel!.COMPLETION_STATUS_KHR)) return false;
+      if (failed) return false;
       try {
+        if (!parallel || !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))
+          return false;
         link();
       } catch {
         failed = true;
@@ -496,14 +664,29 @@ export function createSoapBubbleContext(
       return linked;
     },
     inFlight(now) {
+      if (gl.isContextLost()) {
+        fences.length = 0;
+        return 0;
+      }
       while (fences.length) {
-        const status = gl.isContextLost()
-          ? gl.SIGNALED
-          : gl.getSyncParameter(fences[0].sync, gl.SYNC_STATUS);
-        if (status !== gl.SIGNALED) break;
-        const done = fences.shift()!;
-        gl.deleteSync(done.sync);
-        gpuDone(now - done.at);
+        const entry = fences[0];
+        let done = now - entry.at > 1500;
+        if (!done) {
+          try {
+            const status = gl.getSyncParameter(entry.sync, gl.SYNC_STATUS);
+            done = status === gl.SIGNALED || status === null;
+          } catch {
+            done = true;
+          }
+        }
+        if (!done) break;
+        fences.shift();
+        try {
+          gl.deleteSync(entry.sync);
+        } catch {
+          // Ignore already-invalidated sync objects.
+        }
+        gpuDone(now - entry.at);
       }
       return fences.length;
     },
@@ -553,9 +736,12 @@ export function createSoapBubbleContext(
   // the frames of the last two seconds or so all needed far less.
   const used = { width: 0, height: 0, frames: 0 };
   const fit = (width: number, height: number) => {
-    const round = (size: number) => Math.min(8192, Math.max(64, Math.ceil(size / 64) * 64));
-    if (canvas.width !== round(width)) canvas.width = round(width);
-    if (canvas.height !== round(height)) canvas.height = round(height);
+    const round = (size: number, limit: number) =>
+      Math.min(limit, Math.max(64, Math.ceil(size / 64) * 64));
+    const nextW = round(width, maxBufferWidth);
+    const nextH = round(height, maxBufferHeight);
+    if (canvas.width !== nextW) canvas.width = nextW;
+    if (canvas.height !== nextH) canvas.height = nextH;
   };
   let queued: Region = { x: 0, y: 0, width: 0, height: 0, left: 0, top: 0 };
   let flushQueued = false;
@@ -563,20 +749,22 @@ export function createSoapBubbleContext(
   // GPU is through with them.
   const fences: { sync: WebGLSync; at: number }[] = [];
   const reserve = (width: number, height: number): [number, number] => {
-    if (atlas.x + width > canvas.width) {
+    const clampedW = Math.min(maxBufferWidth, Math.max(1, Math.ceil(width)));
+    const clampedH = Math.min(maxBufferHeight, Math.max(1, Math.ceil(height)));
+    if (atlas.x + clampedW > canvas.width) {
       atlas.x = 0;
       atlas.y += atlas.shelf;
       atlas.shelf = 0;
     }
-    if (atlas.y + height > canvas.height || width > canvas.width) {
+    if (atlas.y + clampedH > canvas.height || clampedW > canvas.width) {
       // Full: hand over what is drawn, then grow so a frame like this fits.
-      const need = atlas.y + height;
+      const need = atlas.y + clampedH;
       flush();
-      fit(Math.max(canvas.width, width), Math.max(canvas.height, need));
+      fit(Math.max(canvas.width, clampedW), Math.max(canvas.height, need));
     }
     const at: [number, number] = [atlas.x, atlas.y];
-    atlas.x += width;
-    atlas.shelf = Math.max(atlas.shelf, height);
+    atlas.x += clampedW;
+    atlas.shelf = Math.max(atlas.shelf, clampedH);
     atlas.right = Math.max(atlas.right, atlas.x);
     return at;
   };
@@ -590,33 +778,50 @@ export function createSoapBubbleContext(
     atlas.shelf = 0;
     atlas.right = 0;
     if (!pending.length) return;
+    if (gl.isContextLost() || canvas.width < 1 || canvas.height < 1) {
+      pending.length = 0;
+      if (isShared && gl.isContextLost()) {
+        if (shared && shared.gl === gl) shared = null;
+        scheduleSharedRecovery();
+      }
+      return;
+    }
     if (paced && fences.length < 4) {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (sync) fences.push({ sync, at: performance.now() });
+      try {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (sync) fences.push({ sync, at: performance.now() });
+      } catch {
+        // Skip fence tracking if driver rejects it.
+      }
     }
     // Copied straight from the buffer. Through transferToImageBitmap, Safari
     // reads every copy back from the GPU while painting, and the page falls
     // to a few frames a second.
-    for (const { target, x, y, width, height, left, top } of pending) {
-      target.clearRect(left, top, width, height);
-      // WebGL rows start at the bottom of the buffer.
-      target.drawImage(
-        canvas,
-        x,
-        canvas.height - y - height,
-        width,
-        height,
-        left,
-        top,
-        width,
-        height,
-      );
+    try {
+      for (const { target, x, y, width, height, left, top } of pending) {
+        const destCanvas = target.canvas;
+        if (!destCanvas.isConnected || destCanvas.width < 1 || destCanvas.height < 1) continue;
+        const srcW = Math.min(width, canvas.width - x);
+        const srcH = Math.min(height, canvas.height - y);
+        const srcY = canvas.height - y - srcH;
+        if (x < 0 || srcY < 0 || srcW <= 0 || srcH <= 0) continue;
+        try {
+          target.clearRect(left, top, srcW, srcH);
+          // WebGL rows start at the bottom of the buffer.
+          target.drawImage(canvas, x, srcY, srcW, srcH, left, top, srcW, srcH);
+        } catch {
+          // One detached or invalid target must never abort other buttons' draws.
+        }
+      }
+    } finally {
+      pending.length = 0;
     }
-    pending.length = 0;
     used.width = Math.max(used.width, usedWidth);
     used.height = Math.max(used.height, usedHeight);
     if (++used.frames < 60) return;
-    if (used.width * used.height * 2 < canvas.width * canvas.height) fit(used.width, used.height);
+    if (used.width * used.height * 2 < canvas.width * canvas.height) {
+      fit(Math.max(512, used.width), Math.max(256, used.height));
+    }
     used.width = 0;
     used.height = 0;
     used.frames = 0;
@@ -1117,6 +1322,15 @@ function runFrame(now: number) {
   const tasks = frameTasks;
   frameTasks = runningTasks;
   runningTasks = tasks;
-  for (const task of tasks) task(now);
-  tasks.clear();
+  try {
+    for (const task of tasks) {
+      try {
+        task(now);
+      } catch {
+        // Isolate a failing surface so the shared animation loop never stalls.
+      }
+    }
+  } finally {
+    tasks.clear();
+  }
 }

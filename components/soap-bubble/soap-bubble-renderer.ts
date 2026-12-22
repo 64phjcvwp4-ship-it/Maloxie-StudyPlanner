@@ -2,6 +2,7 @@ import {
   cancelSoapBubbleFrame,
   frameRect,
   isFilmFrame,
+  onSoapBubbleContextRestored,
   onSoapBubbleResolution,
   requestSoapBubbleFrame,
   soapBubbleResolution,
@@ -9,10 +10,12 @@ import {
   coveredTexture,
   releaseSoapBubbleOwnContext,
   soapBubbleContext,
+  soapBubbleExistingOwnContext,
   soapBubbleOwnContext,
   subscribeBackdrop,
   wantCoveredBackdrop,
   type SoapBubbleBackdrop,
+  type SoapBubbleContext,
   type SoapBubbleRect,
 } from './soap-bubble-gl';
 import { soapBubbleContactStrength, stepSoapBubblePress } from './soap-bubble-motion';
@@ -455,11 +458,29 @@ export function createSoapBubbleRenderer(
   onReady?: () => void,
 ): SoapBubbleRenderer | null {
   const own = soapBubbleOwnContext(canvas);
-  const context = own ?? soapBubbleContext();
   // Drawing in its own canvas, the surface has nothing handed to it.
   const target = own ? null : canvas.getContext('2d');
-  if (!context || (!own && !target)) return null;
-  const { gl, u, set } = context;
+  if (!own && !target) return null;
+  const usesOwn = Boolean(own);
+  let context: SoapBubbleContext | null = own ?? soapBubbleContext();
+  if (usesOwn && !context) return null;
+  let gl = context?.gl ?? null;
+  let u = context?.u ?? null;
+  let set = context?.set ?? null;
+  const syncContext = (): boolean => {
+    const next = usesOwn ? soapBubbleExistingOwnContext(canvas) : soapBubbleContext();
+    if (next !== context) {
+      context = next;
+      gl = next?.gl ?? null;
+      u = next?.u ?? null;
+      set = next?.set ?? null;
+      if (context) {
+        dirtyFrame = true;
+        last = 0;
+      }
+    }
+    return Boolean(context && gl && u && set && !gl.isContextLost());
+  };
 
   let tuning = initial;
   // The tint fills the body; Opacity, when set, is its strength. The film's
@@ -626,6 +647,10 @@ export function createSoapBubbleRenderer(
    */
   const draw = (filmOnly = false): boolean => {
     if (disposed) return false;
+    if (!syncContext() || !context || !gl || !u || !set) {
+      // Wait for context recovery/restoration without wiping existing canvas pixels.
+      return false;
+    }
     if (!context.ready()) {
       // Asked again each frame until the driver has linked the program.
       request();
@@ -638,10 +663,13 @@ export function createSoapBubbleRenderer(
     // is measured every frame.
     const area = canvas.getBoundingClientRect();
     const box = host.getBoundingClientRect();
-    const scale = area.width ? width / area.width : 1;
+    if (area.width < 1 || area.height < 1 || box.width < 1 || box.height < 1) return false;
+    const scale = width / area.width;
     // Screen pixels per layout pixel, should the host be transformed.
     const zoomX = box.width / boxWidth;
     const zoomY = box.height / boxHeight;
+    if (!Number.isFinite(zoomX) || !Number.isFinite(zoomY) || zoomX <= 0 || zoomY <= 0)
+      return false;
     const middleX = shape ? shape.x + shape.width / 2 : boxWidth / 2;
     const middleY = shape ? shape.y + shape.height / 2 : boxHeight / 2;
     const centerX = (box.left + middleX * zoomX - area.left) * scale;
@@ -903,6 +931,7 @@ export function createSoapBubbleRenderer(
       tiltValue.some((value, axis) => Math.abs(value - tiltTarget[axis]) > 1e-3));
   const tick = (now: number) => {
     frame = false;
+    if (disposed) return;
     const drifting = moving();
     const wobbling = jiggling();
     // While only the film drifts, 30 frames a second is plenty, and every
@@ -962,8 +991,14 @@ export function createSoapBubbleRenderer(
     dpr = Math.min(dpr, Math.sqrt(800_000 / (width * height)));
     const pixelWidth = Math.max(1, Math.round(width * dpr));
     const pixelHeight = Math.max(1, Math.round(height * dpr));
-    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    if (canvas.width !== pixelWidth) {
+      canvas.width = pixelWidth;
+      dirtyFrame = true;
+    }
+    if (canvas.height !== pixelHeight) {
+      canvas.height = pixelHeight;
+      dirtyFrame = true;
+    }
     showCovered();
     draw();
     request();
@@ -982,6 +1017,15 @@ export function createSoapBubbleRenderer(
   });
   visibility.observe(canvas);
   const releaseResolution = onSoapBubbleResolution(resize);
+  const releaseContextRestored = onSoapBubbleContextRestored(() => {
+    if (disposed) return;
+    if (syncContext()) {
+      dirtyFrame = true;
+      last = 0;
+      draw();
+      request();
+    }
+  });
   const onMotion = () => {
     still = reduced?.matches ?? false;
     showCovered();
@@ -1158,6 +1202,7 @@ export function createSoapBubbleRenderer(
       resizeObserver.disconnect();
       visibility.disconnect();
       releaseResolution();
+      releaseContextRestored();
       reduced?.removeEventListener?.('change', onMotion);
       document.removeEventListener('visibilitychange', onMotion);
       window.removeEventListener('scroll', onScroll, { capture: true });
