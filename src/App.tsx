@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
+import React, { Component, useEffect, useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -21,70 +21,28 @@ import {
 } from 'lucide-react';
 import Plasma from '@/components/Plasma';
 import { SoapBubbleMaterial, SoapBubbleMenu } from '@/components/soap-bubble';
+import { AcademicsView } from './components/AcademicsView';
 import { BubbleButton, BubbleIconButton } from './components/BubbleButton';
+import { ContactModal } from './components/ContactModal';
 import { IntroSplash } from './components/IntroSplash';
+import { MaloxieAIView } from './components/MaloxieAIView';
+import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PomodoroFocusView } from './components/PomodoroFocusView';
+import { PrintablePlanner } from './components/PrintablePlanner';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { RemindersPanel } from './components/RemindersPanel';
+import { ReviewMasteryView } from './components/ReviewMasteryView';
 import { Sidebar } from './components/Sidebar';
 import { TodayDailyView } from './components/TodayDailyView';
+import { WeeklyPlannerView } from './components/WeeklyPlannerView';
+import { WellnessProductivityView } from './components/WellnessProductivityView';
 import { useAuth } from './contexts/AuthContext';
 import { useLanguage } from './contexts/LanguageContext';
 import { useHabitReminders } from './hooks/useHabitReminders';
 import { usePlannerStore } from './hooks/usePlannerStore';
 import { NavSection } from './types/planner';
 import { todayKey } from './utils/dates';
-
-const loadWeeklyPlannerView = () => import('./components/WeeklyPlannerView');
-const loadMonthlyCalendarView = () => import('./components/MonthlyCalendarView');
-const loadPomodoroFocusView = () => import('./components/PomodoroFocusView');
-const loadWellnessProductivityView = () => import('./components/WellnessProductivityView');
-const loadAcademicsView = () => import('./components/AcademicsView');
-const loadReviewMasteryView = () => import('./components/ReviewMasteryView');
-const loadMaloxieAIView = () => import('./components/MaloxieAIView');
-const loadRemindersPanel = () => import('./components/RemindersPanel');
-const loadContactModal = () => import('./components/ContactModal');
-const loadPrintablePlanner = () => import('./components/PrintablePlanner');
-
-const WeeklyPlannerView = lazy(() =>
-  loadWeeklyPlannerView().then((m) => ({ default: m.WeeklyPlannerView }))
-);
-const MonthlyCalendarView = lazy(() =>
-  loadMonthlyCalendarView().then((m) => ({ default: m.MonthlyCalendarView }))
-);
-const PomodoroFocusView = lazy(() =>
-  loadPomodoroFocusView().then((m) => ({ default: m.PomodoroFocusView }))
-);
-const WellnessProductivityView = lazy(() =>
-  loadWellnessProductivityView().then((m) => ({
-    default: m.WellnessProductivityView,
-  }))
-);
-const AcademicsView = lazy(() =>
-  loadAcademicsView().then((m) => ({ default: m.AcademicsView }))
-);
-const ReviewMasteryView = lazy(() =>
-  loadReviewMasteryView().then((m) => ({ default: m.ReviewMasteryView }))
-);
-const MaloxieAIView = lazy(() =>
-  loadMaloxieAIView().then((m) => ({ default: m.MaloxieAIView }))
-);
-const RemindersPanel = lazy(() =>
-  loadRemindersPanel().then((m) => ({ default: m.RemindersPanel }))
-);
-const ContactModal = lazy(() =>
-  loadContactModal().then((m) => ({ default: m.ContactModal }))
-);
-const PrintablePlanner = lazy(() =>
-  loadPrintablePlanner().then((m) => ({ default: m.PrintablePlanner }))
-);
-
-function ViewFallback() {
-  return (
-    <div className="glass-board rounded-2xl p-8 flex items-center justify-center min-h-[260px]">
-      <div className="h-6 w-6 rounded-full border-2 border-[#7F011F]/25 border-t-[#7F011F] animate-spin" />
-    </div>
-  );
-}
 
 class ViewErrorBoundary extends Component<
   { resetKey: string; children: React.ReactNode },
@@ -158,39 +116,6 @@ export default function App() {
   useEffect(() => {
     setAvatarFailed(false);
   }, [user?.photoURL]);
-
-  // Warm up lazy-loaded views in the background while online so every tab works offline
-  useEffect(() => {
-    if (showIntro) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-
-    const preload = () => {
-      void Promise.allSettled([
-        loadWeeklyPlannerView(),
-        loadMonthlyCalendarView(),
-        loadPomodoroFocusView(),
-        loadWellnessProductivityView(),
-        loadAcademicsView(),
-        loadReviewMasteryView(),
-        loadMaloxieAIView(),
-        loadRemindersPanel(),
-        loadContactModal(),
-        loadPrintablePlanner(),
-      ]);
-    };
-
-    const w = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-
-    if (typeof w.requestIdleCallback === 'function') {
-      const idleId = w.requestIdleCallback(preload, { timeout: 2500 });
-      return () => w.cancelIdleCallback?.(idleId);
-    }
-    const timer = window.setTimeout(preload, 800);
-    return () => window.clearTimeout(timer);
-  }, [showIntro]);
 
   const meta = t.sections[activeSection];
 
@@ -500,59 +425,57 @@ export default function App() {
 
           {activeSection !== 'daily' && (
             <ViewErrorBoundary resetKey={activeSection}>
-              <Suspense fallback={<ViewFallback />}>
-                {activeSection === 'weekly' && (
-                  <WeeklyPlannerView
-                    store={store}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                    onJumpToDaily={(date) => {
-                      setSelectedDate(date);
-                      setActiveSection('daily');
-                    }}
-                    onOpenPrint={handleOpenPrint}
-                  />
-                )}
+              {activeSection === 'weekly' && (
+                <WeeklyPlannerView
+                  store={store}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onJumpToDaily={(date) => {
+                    setSelectedDate(date);
+                    setActiveSection('daily');
+                  }}
+                  onOpenPrint={handleOpenPrint}
+                />
+              )}
 
-                {activeSection === 'monthly' && (
-                  <MonthlyCalendarView
-                    store={store}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                    onJumpToDaily={(date) => {
-                      setSelectedDate(date);
-                      setActiveSection('daily');
-                    }}
-                  />
-                )}
+              {activeSection === 'monthly' && (
+                <MonthlyCalendarView
+                  store={store}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onJumpToDaily={(date) => {
+                    setSelectedDate(date);
+                    setActiveSection('daily');
+                  }}
+                />
+              )}
 
-                {activeSection === 'sessions' && (
-                  <PomodoroFocusView
-                    store={store}
-                    selectedDate={selectedDate}
-                    reminders={reminders}
-                    onOpenReminders={() => setRemindersOpen(true)}
-                  />
-                )}
+              {activeSection === 'sessions' && (
+                <PomodoroFocusView
+                  store={store}
+                  selectedDate={selectedDate}
+                  reminders={reminders}
+                  onOpenReminders={() => setRemindersOpen(true)}
+                />
+              )}
 
-                {activeSection === 'wellness' && (
-                  <WellnessProductivityView store={store} selectedDate={selectedDate} />
-                )}
+              {activeSection === 'wellness' && (
+                <WellnessProductivityView store={store} selectedDate={selectedDate} />
+              )}
 
-                {activeSection === 'academics' && <AcademicsView store={store} />}
+              {activeSection === 'academics' && <AcademicsView store={store} />}
 
-                {activeSection === 'review' && (
-                  <ReviewMasteryView store={store} selectedDate={selectedDate} />
-                )}
+              {activeSection === 'review' && (
+                <ReviewMasteryView store={store} selectedDate={selectedDate} />
+              )}
 
-                {activeSection === 'ai' && (
-                  <MaloxieAIView
-                    store={store}
-                    selectedDate={selectedDate}
-                    onNavigate={setActiveSection}
-                  />
-                )}
-              </Suspense>
+              {activeSection === 'ai' && (
+                <MaloxieAIView
+                  store={store}
+                  selectedDate={selectedDate}
+                  onNavigate={setActiveSection}
+                />
+              )}
             </ViewErrorBoundary>
           )}
         </main>
@@ -561,30 +484,26 @@ export default function App() {
 
       {remindersOpen && (
         <ViewErrorBoundary resetKey="reminders-panel">
-          <Suspense fallback={null}>
-            <RemindersPanel
-              open={remindersOpen}
-              onClose={() => setRemindersOpen(false)}
-              reminders={reminders}
-            />
-          </Suspense>
+          <RemindersPanel
+            open={remindersOpen}
+            onClose={() => setRemindersOpen(false)}
+            reminders={reminders}
+          />
         </ViewErrorBoundary>
       )}
 
       {contactOpen && (
         <ViewErrorBoundary resetKey="contact-modal">
-          <Suspense fallback={null}>
-            <ContactModal
-              open={contactOpen}
-              onClose={() => setContactOpen(false)}
-            />
-          </Suspense>
+          <ContactModal
+            open={contactOpen}
+            onClose={() => setContactOpen(false)}
+          />
         </ViewErrorBoundary>
       )}
 
       {/* Printable Daily / Weekly Sheets & Preview */}
       {!showIntro && (
-        <Suspense fallback={null}>
+        <ViewErrorBoundary resetKey="printable-planner">
           <PrintablePlanner
             mode={printMode}
             selectedDate={selectedDate}
@@ -593,7 +512,7 @@ export default function App() {
             onClosePreview={() => setPrintPreviewOpen(false)}
             onChangeMode={setPrintMode}
           />
-        </Suspense>
+        </ViewErrorBoundary>
       )}
       </div>
     </SoapBubbleMaterial>

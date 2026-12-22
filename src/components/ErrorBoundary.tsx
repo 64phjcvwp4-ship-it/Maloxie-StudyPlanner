@@ -39,6 +39,14 @@ export class ErrorBoundary extends React.Component<
       } catch {
         // Non-JSON error message
       }
+      if (
+        /importing a module script failed|failed to fetch dynamically imported module|loading chunk/i.test(
+          friendly
+        )
+      ) {
+        friendly =
+          'A file could not load while offline or after an app update. Reconnect briefly and tap Reload Maloxie to save the latest version for offline use.';
+      }
 
       return (
         <div className="min-h-screen bg-[#F5EBD0] text-[#1F1215] flex items-center justify-center p-6">
