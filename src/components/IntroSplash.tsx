@@ -22,7 +22,7 @@ function hasWebGL2Support(): boolean {
 }
 
 export function IntroSplash({ onComplete }: IntroSplashProps) {
-  const { user, signingIn, signInWithGoogle, switchAccount } = useAuth();
+  const { user, signingIn, authError, clearAuthError, signInWithGoogle, switchAccount } = useAuth();
   const { language, setLanguage, languages, t } = useLanguage();
   const [replayKey, setReplayKey] = useState(0);
   const [exiting, setExiting] = useState(false);
@@ -215,6 +215,23 @@ export function IntroSplash({ onComplete }: IntroSplashProps) {
                 </button>
               )}
             </motion.div>
+
+            {authError && (
+              <p
+                role="status"
+                className="text-xs text-[#FF8FA3] bg-[#FF3355]/10 border border-[#FF4D6D]/30 rounded-xl px-3.5 py-2 max-w-lg flex items-center justify-between gap-2"
+              >
+                <span>{authError}</span>
+                <button
+                  type="button"
+                  onClick={clearAuthError}
+                  className="text-[#F5EBD0]/70 hover:text-[#F5EBD0] font-mono text-[11px] shrink-0 cursor-pointer"
+                  aria-label="Dismiss notice"
+                >
+                  ×
+                </button>
+              </p>
+            )}
           </div>
 
           {/* Right: Liquid Crimson MetallicPaint Logo Showcase */}

@@ -175,6 +175,18 @@ export function usePlannerStore() {
   const lastSavedSeqRef = useRef(0);
   const writeTimerRef = useRef<number | null>(null);
   const [mutationTick, setMutationTick] = useState(0);
+  const [reconnectTick, setReconnectTick] = useState(0);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setCloudSyncError(null);
+      if (localMutationSeqRef.current > lastSavedSeqRef.current) {
+        setReconnectTick((n) => n + 1);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, []);
 
   const setState = useCallback((updater: React.SetStateAction<PlannerState>) => {
     localMutationSeqRef.current += 1;
@@ -210,12 +222,17 @@ export function usePlannerStore() {
     setCloudSyncStatus('syncing');
 
     const reportSyncIssue = (err: unknown, op: OperationType) => {
+      const offlineNow = typeof navigator !== 'undefined' && !navigator.onLine;
       setCloudSyncStatus('error');
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Cloud sync paused; your changes remain saved locally.';
-      setCloudSyncError(message);
+      if (!offlineNow) {
+        const rawMessage =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Cloud sync paused; your changes remain saved locally.';
+        setCloudSyncError(
+          rawMessage.length > 140 ? 'Cloud sync paused; your changes remain saved locally.' : rawMessage
+        );
+      }
       try {
         handleFirestoreError(err, op, docPath);
       } catch {
@@ -276,7 +293,7 @@ export function usePlannerStore() {
   // Debounced Firestore persistence for local mutations when signed in
   useEffect(() => {
     if (!authReady || !user) return;
-    if (mutationTick === 0) return;
+    if (mutationTick === 0 && reconnectTick === 0) return;
     if (localMutationSeqRef.current === lastSavedSeqRef.current) return;
 
     const targetSeq = localMutationSeqRef.current;
@@ -311,12 +328,17 @@ export function usePlannerStore() {
           setCloudSyncError(null);
         })
         .catch((err) => {
+          const offlineNow = typeof navigator !== 'undefined' && !navigator.onLine;
           setCloudSyncStatus('error');
-          setCloudSyncError(
-            err instanceof Error && err.message
-              ? err.message
-              : 'Cloud sync failed; your changes remain saved locally.'
-          );
+          if (!offlineNow) {
+            const rawMessage =
+              err instanceof Error && err.message
+                ? err.message
+                : 'Cloud sync failed; your changes remain saved locally.';
+            setCloudSyncError(
+              rawMessage.length > 140 ? 'Cloud sync paused; your changes remain saved locally.' : rawMessage
+            );
+          }
           try {
             handleFirestoreError(
               err,
@@ -334,7 +356,7 @@ export function usePlannerStore() {
         window.clearTimeout(writeTimerRef.current);
       }
     };
-  }, [authReady, user, mutationTick]);
+  }, [authReady, user, mutationTick, reconnectTick]);
 
   const metrics = useMemo(() => {
     const today = todayKey();

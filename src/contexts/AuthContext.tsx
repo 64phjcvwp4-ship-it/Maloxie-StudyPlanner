@@ -114,8 +114,22 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       });
     });
 
+    const handleOnline = () => {
+      if (!active) return;
+      setAuthError((prev) =>
+        prev && prev.toLowerCase().includes('offline') ? null : prev
+      );
+      if (auth.currentUser) {
+        void syncUserProfile(auth.currentUser).catch((err) => {
+          console.error('Failed to sync user profile on reconnect:', err);
+        });
+      }
+    };
+    window.addEventListener('online', handleOnline);
+
     return () => {
       active = false;
+      window.removeEventListener('online', handleOnline);
       unsubscribe?.();
     };
   }, []);
@@ -132,6 +146,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
   const runGoogleSignIn = useCallback(
     async (useAccountPicker: boolean): Promise<boolean> => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setAuthError(
+          'You are offline. Keep using Maloxie on this device and sign in with Google when back online.'
+        );
+        return false;
+      }
       setAuthError(null);
       setSigningIn(true);
       try {
@@ -148,6 +168,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
             : '';
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
           // User dismissed popup intentionally; keep existing session untouched
+        } else if (code === 'auth/network-request-failed') {
+          setAuthError(
+            'Unable to reach Google Sign-In while offline. Your local changes remain saved on this device.'
+          );
         } else if (code === 'auth/popup-blocked') {
           setAuthError('Sign-in popup was blocked by your browser. Please allow popups and try again.');
         } else {

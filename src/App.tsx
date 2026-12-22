@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -34,37 +34,48 @@ import { usePlannerStore } from './hooks/usePlannerStore';
 import { NavSection } from './types/planner';
 import { todayKey } from './utils/dates';
 
+const loadWeeklyPlannerView = () => import('./components/WeeklyPlannerView');
+const loadMonthlyCalendarView = () => import('./components/MonthlyCalendarView');
+const loadPomodoroFocusView = () => import('./components/PomodoroFocusView');
+const loadWellnessProductivityView = () => import('./components/WellnessProductivityView');
+const loadAcademicsView = () => import('./components/AcademicsView');
+const loadReviewMasteryView = () => import('./components/ReviewMasteryView');
+const loadMaloxieAIView = () => import('./components/MaloxieAIView');
+const loadRemindersPanel = () => import('./components/RemindersPanel');
+const loadContactModal = () => import('./components/ContactModal');
+const loadPrintablePlanner = () => import('./components/PrintablePlanner');
+
 const WeeklyPlannerView = lazy(() =>
-  import('./components/WeeklyPlannerView').then((m) => ({ default: m.WeeklyPlannerView }))
+  loadWeeklyPlannerView().then((m) => ({ default: m.WeeklyPlannerView }))
 );
 const MonthlyCalendarView = lazy(() =>
-  import('./components/MonthlyCalendarView').then((m) => ({ default: m.MonthlyCalendarView }))
+  loadMonthlyCalendarView().then((m) => ({ default: m.MonthlyCalendarView }))
 );
 const PomodoroFocusView = lazy(() =>
-  import('./components/PomodoroFocusView').then((m) => ({ default: m.PomodoroFocusView }))
+  loadPomodoroFocusView().then((m) => ({ default: m.PomodoroFocusView }))
 );
 const WellnessProductivityView = lazy(() =>
-  import('./components/WellnessProductivityView').then((m) => ({
+  loadWellnessProductivityView().then((m) => ({
     default: m.WellnessProductivityView,
   }))
 );
 const AcademicsView = lazy(() =>
-  import('./components/AcademicsView').then((m) => ({ default: m.AcademicsView }))
+  loadAcademicsView().then((m) => ({ default: m.AcademicsView }))
 );
 const ReviewMasteryView = lazy(() =>
-  import('./components/ReviewMasteryView').then((m) => ({ default: m.ReviewMasteryView }))
+  loadReviewMasteryView().then((m) => ({ default: m.ReviewMasteryView }))
 );
 const MaloxieAIView = lazy(() =>
-  import('./components/MaloxieAIView').then((m) => ({ default: m.MaloxieAIView }))
+  loadMaloxieAIView().then((m) => ({ default: m.MaloxieAIView }))
 );
 const RemindersPanel = lazy(() =>
-  import('./components/RemindersPanel').then((m) => ({ default: m.RemindersPanel }))
+  loadRemindersPanel().then((m) => ({ default: m.RemindersPanel }))
 );
 const ContactModal = lazy(() =>
-  import('./components/ContactModal').then((m) => ({ default: m.ContactModal }))
+  loadContactModal().then((m) => ({ default: m.ContactModal }))
 );
 const PrintablePlanner = lazy(() =>
-  import('./components/PrintablePlanner').then((m) => ({ default: m.PrintablePlanner }))
+  loadPrintablePlanner().then((m) => ({ default: m.PrintablePlanner }))
 );
 
 function ViewFallback() {
@@ -73,6 +84,49 @@ function ViewFallback() {
       <div className="h-6 w-6 rounded-full border-2 border-[#7F011F]/25 border-t-[#7F011F] animate-spin" />
     </div>
   );
+}
+
+class ViewErrorBoundary extends Component<
+  { resetKey: string; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { resetKey: string; children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="glass-board rounded-2xl p-8 text-center space-y-3 min-h-[220px] flex flex-col items-center justify-center">
+          <p className="text-sm font-semibold text-[#7F011F]">
+            This view could not load right now.
+          </p>
+          <p className="text-xs text-[#1F1215]/70 max-w-sm">
+            If you are offline before this section finished caching, reconnect briefly and retry.
+          </p>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false })}
+            className="px-4 py-2 rounded-xl bg-[#7F011F] text-[#F5EBD0] text-xs font-semibold hover:bg-[#560015] transition-colors cursor-pointer"
+          >
+            Retry view
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export default function App() {
@@ -99,6 +153,44 @@ export default function App() {
   const [remindersOpen, setRemindersOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [user?.photoURL]);
+
+  // Warm up lazy-loaded views in the background while online so every tab works offline
+  useEffect(() => {
+    if (showIntro) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const preload = () => {
+      void Promise.allSettled([
+        loadWeeklyPlannerView(),
+        loadMonthlyCalendarView(),
+        loadPomodoroFocusView(),
+        loadWellnessProductivityView(),
+        loadAcademicsView(),
+        loadReviewMasteryView(),
+        loadMaloxieAIView(),
+        loadRemindersPanel(),
+        loadContactModal(),
+        loadPrintablePlanner(),
+      ]);
+    };
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(preload, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(preload, 800);
+    return () => window.clearTimeout(timer);
+  }, [showIntro]);
 
   const meta = t.sections[activeSection];
 
@@ -261,11 +353,12 @@ export default function App() {
                     triggerLabel={`Account menu for ${user.displayName || user.email || 'user'}`}
                     label={
                       <span className="inline-flex items-center gap-1.5">
-                        {user.photoURL ? (
+                        {user.photoURL && !avatarFailed ? (
                           <img
                             src={user.photoURL}
                             alt={user.displayName || 'User avatar'}
                             referrerPolicy="no-referrer"
+                            onError={() => setAvatarFailed(true)}
                             className="h-4 w-4 rounded-full object-cover"
                           />
                         ) : (
@@ -406,81 +499,87 @@ export default function App() {
           )}
 
           {activeSection !== 'daily' && (
-            <Suspense fallback={<ViewFallback />}>
-              {activeSection === 'weekly' && (
-                <WeeklyPlannerView
-                  store={store}
-                  selectedDate={selectedDate}
-                  onSelectDate={setSelectedDate}
-                  onJumpToDaily={(date) => {
-                    setSelectedDate(date);
-                    setActiveSection('daily');
-                  }}
-                  onOpenPrint={handleOpenPrint}
-                />
-              )}
+            <ViewErrorBoundary resetKey={activeSection}>
+              <Suspense fallback={<ViewFallback />}>
+                {activeSection === 'weekly' && (
+                  <WeeklyPlannerView
+                    store={store}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    onJumpToDaily={(date) => {
+                      setSelectedDate(date);
+                      setActiveSection('daily');
+                    }}
+                    onOpenPrint={handleOpenPrint}
+                  />
+                )}
 
-              {activeSection === 'monthly' && (
-                <MonthlyCalendarView
-                  store={store}
-                  selectedDate={selectedDate}
-                  onSelectDate={setSelectedDate}
-                  onJumpToDaily={(date) => {
-                    setSelectedDate(date);
-                    setActiveSection('daily');
-                  }}
-                />
-              )}
+                {activeSection === 'monthly' && (
+                  <MonthlyCalendarView
+                    store={store}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    onJumpToDaily={(date) => {
+                      setSelectedDate(date);
+                      setActiveSection('daily');
+                    }}
+                  />
+                )}
 
-              {activeSection === 'sessions' && (
-                <PomodoroFocusView
-                  store={store}
-                  selectedDate={selectedDate}
-                  reminders={reminders}
-                  onOpenReminders={() => setRemindersOpen(true)}
-                />
-              )}
+                {activeSection === 'sessions' && (
+                  <PomodoroFocusView
+                    store={store}
+                    selectedDate={selectedDate}
+                    reminders={reminders}
+                    onOpenReminders={() => setRemindersOpen(true)}
+                  />
+                )}
 
-              {activeSection === 'wellness' && (
-                <WellnessProductivityView store={store} selectedDate={selectedDate} />
-              )}
+                {activeSection === 'wellness' && (
+                  <WellnessProductivityView store={store} selectedDate={selectedDate} />
+                )}
 
-              {activeSection === 'academics' && <AcademicsView store={store} />}
+                {activeSection === 'academics' && <AcademicsView store={store} />}
 
-              {activeSection === 'review' && (
-                <ReviewMasteryView store={store} selectedDate={selectedDate} />
-              )}
+                {activeSection === 'review' && (
+                  <ReviewMasteryView store={store} selectedDate={selectedDate} />
+                )}
 
-              {activeSection === 'ai' && (
-                <MaloxieAIView
-                  store={store}
-                  selectedDate={selectedDate}
-                  onNavigate={setActiveSection}
-                />
-              )}
-            </Suspense>
+                {activeSection === 'ai' && (
+                  <MaloxieAIView
+                    store={store}
+                    selectedDate={selectedDate}
+                    onNavigate={setActiveSection}
+                  />
+                )}
+              </Suspense>
+            </ViewErrorBoundary>
           )}
         </main>
       </div>
       </div>
 
       {remindersOpen && (
-        <Suspense fallback={null}>
-          <RemindersPanel
-            open={remindersOpen}
-            onClose={() => setRemindersOpen(false)}
-            reminders={reminders}
-          />
-        </Suspense>
+        <ViewErrorBoundary resetKey="reminders-panel">
+          <Suspense fallback={null}>
+            <RemindersPanel
+              open={remindersOpen}
+              onClose={() => setRemindersOpen(false)}
+              reminders={reminders}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
       )}
 
       {contactOpen && (
-        <Suspense fallback={null}>
-          <ContactModal
-            open={contactOpen}
-            onClose={() => setContactOpen(false)}
-          />
-        </Suspense>
+        <ViewErrorBoundary resetKey="contact-modal">
+          <Suspense fallback={null}>
+            <ContactModal
+              open={contactOpen}
+              onClose={() => setContactOpen(false)}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
       )}
 
       {/* Printable Daily / Weekly Sheets & Preview */}

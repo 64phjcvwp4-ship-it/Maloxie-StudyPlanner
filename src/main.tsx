@@ -6,11 +6,21 @@ import { FirebaseProvider } from './contexts/AuthContext.tsx';
 import { LanguageProvider } from './contexts/LanguageContext.tsx';
 import './index.css';
 
+declare global {
+  interface Window {
+    __maloxieOfflineReady?: boolean;
+  }
+}
+
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onOfflineReady() {
+      window.__maloxieOfflineReady = true;
       window.dispatchEvent(new CustomEvent('maloxie:offline-ready'));
+    },
+    onRegisterError(err) {
+      console.warn('Service worker registration skipped:', err);
     },
   });
 }

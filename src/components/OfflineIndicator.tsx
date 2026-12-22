@@ -29,7 +29,9 @@ export function OfflineIndicator({ cloudSyncStatus, signedIn }: OfflineIndicator
       </div>
       {signedIn && (
         <span className="font-mono text-[11px] text-[#2D5F4E]">
-          {cloudSyncStatus === 'syncing' ? t.offline.queued : t.offline.autoSync}
+          {cloudSyncStatus === 'syncing' || cloudSyncStatus === 'error'
+            ? t.offline.queued
+            : t.offline.autoSync}
         </span>
       )}
     </div>
