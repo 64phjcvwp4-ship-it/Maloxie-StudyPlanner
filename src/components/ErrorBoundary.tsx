@@ -26,6 +26,22 @@ export class ErrorBoundary extends React.Component<
     console.error('Application ErrorBoundary caught:', error, info);
   }
 
+  handleReload = async () => {
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.onLine &&
+        'serviceWorker' in navigator
+      ) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(registrations.map((reg) => reg.update()));
+      }
+    } catch {
+      // Fall through to standard reload
+    }
+    window.location.reload();
+  };
+
   render() {
     if (this.state.hasError) {
       let friendly = this.state.message;
@@ -59,7 +75,7 @@ export class ErrorBoundary extends React.Component<
             <div className="flex items-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() => void this.handleReload()}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#7F011F] text-[#F5EBD0] text-xs font-semibold hover:bg-[#560015] transition-colors cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
