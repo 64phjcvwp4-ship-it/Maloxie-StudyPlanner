@@ -67,7 +67,7 @@
   box-shadow: 0 20px 44px -16px rgba(31, 10, 15, 0.45);
 }
 
-.soap-bubble-button.w-full > .soap-bubble-button-content {
+.soap-bubble-button.w-full:not(.justify-center) > .soap-bubble-button-content {
   width: 100%;
   justify-content: flex-start;
 }

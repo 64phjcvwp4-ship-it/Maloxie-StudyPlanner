@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BookOpen,
@@ -55,6 +55,10 @@ export function Sidebar({
     logOut,
   } = useAuth();
   const { language, setLanguage, languages, t } = useLanguage();
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [user?.photoURL]);
   const goalPct = Math.min(100, Math.round((todayHours / Math.max(0.5, dailyGoalHours)) * 100));
 
   const translatedNavGroups: {
@@ -192,11 +196,12 @@ export function Sidebar({
           {user ? (
             <div className="space-y-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                {user.photoURL ? (
+                {user.photoURL && !avatarFailed ? (
                   <img
                     src={user.photoURL}
                     alt={user.displayName || 'Account avatar'}
                     referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
                     className="h-8 w-8 rounded-full object-cover border border-[#F5EBD0]/30 shrink-0"
                   />
                 ) : (
