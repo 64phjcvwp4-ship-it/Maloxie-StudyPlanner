@@ -8,6 +8,7 @@ import {
   Bell,
   BellRing,
   Bot,
+  KeyRound,
   LogIn,
   LogOut,
   Mail,
@@ -39,6 +40,7 @@ import { WeeklyPlannerView } from './components/WeeklyPlannerView';
 import { WellnessProductivityView } from './components/WellnessProductivityView';
 import { useAuth } from './contexts/AuthContext';
 import { useLanguage } from './contexts/LanguageContext';
+import { useLicense } from './contexts/LicenseContext';
 import { useHabitReminders } from './hooks/useHabitReminders';
 import { usePlannerStore } from './hooks/usePlannerStore';
 import { NavSection } from './types/planner';
@@ -103,6 +105,7 @@ export default function App() {
   const store = usePlannerStore();
   const reminders = useHabitReminders(store);
   const { t } = useLanguage();
+  const { manageLicense } = useLicense();
   const [activeSection, setActiveSection] = useState<NavSection>('daily');
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -335,6 +338,11 @@ export default function App() {
                       label: t.header.restoreSampleData,
                       icon: <RotateCcw className="h-3.5 w-3.5 text-[#2D5F4E]" />,
                       onSelect: () => store.resetToSeed(),
+                    },
+                    {
+                      label: 'Manage / Switch License',
+                      icon: <KeyRound className="h-3.5 w-3.5 text-[#7F011F]" />,
+                      onSelect: () => manageLicense(),
                     },
                     {
                       label: t.header.clearAllEntries,

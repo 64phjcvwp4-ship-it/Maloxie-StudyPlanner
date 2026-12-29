@@ -10,6 +10,7 @@ import {
   Compass,
   Flame,
   Globe,
+  KeyRound,
   LogIn,
   LogOut,
   Mail,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useLicense } from '../contexts/LicenseContext';
 import { LanguageCode } from '../i18n/translations';
 import { NavSection } from '../types/planner';
 import { BubbleButton, BubbleIconButton } from './BubbleButton';
@@ -55,6 +57,7 @@ export function Sidebar({
     logOut,
   } = useAuth();
   const { language, setLanguage, languages, t } = useLanguage();
+  const { license, manageLicense } = useLicense();
   const [avatarFailed, setAvatarFailed] = useState(false);
   useEffect(() => {
     setAvatarFailed(false);
@@ -311,6 +314,21 @@ export function Sidebar({
             ))}
           </select>
         </div>
+
+        <BubbleButton
+          tone="wine-glass"
+          size="xs"
+          radius={12}
+          onClick={() => {
+            onCloseMobile();
+            manageLicense();
+          }}
+          className="w-full text-xs font-medium"
+          title={license?.planName ? `Active plan: ${license.planName}` : undefined}
+        >
+          <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#F5EBD0]/80" />
+          <span className="truncate">Manage / Switch License</span>
+        </BubbleButton>
 
         {onOpenContact && (
           <BubbleButton

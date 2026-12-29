@@ -4,6 +4,8 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { FirebaseProvider } from './contexts/AuthContext.tsx';
 import { LanguageProvider } from './contexts/LanguageContext.tsx';
+import { LicenseProvider } from './contexts/LicenseContext.tsx';
+import { LicenseGate } from './components/LicenseGate.tsx';
 import './index.css';
 
 declare global {
@@ -28,9 +30,13 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <LanguageProvider>
-      <FirebaseProvider>
-        <App />
-      </FirebaseProvider>
+      <LicenseProvider>
+        <LicenseGate>
+          <FirebaseProvider>
+            <App />
+          </FirebaseProvider>
+        </LicenseGate>
+      </LicenseProvider>
     </LanguageProvider>
   </ErrorBoundary>
 );
