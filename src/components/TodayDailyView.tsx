@@ -27,6 +27,7 @@ import {
   parseDateKey,
   todayKey,
 } from '../utils/dates';
+import { getGreetingForWindow } from '../utils/onboarding';
 import { buildDailyScheduleTsv, copyTextToClipboard } from '../utils/sheets';
 
 interface TodayDailyViewProps {
@@ -34,6 +35,8 @@ interface TodayDailyViewProps {
   selectedDate: string;
   onSelectDate: (date: string) => void;
   onNavigate: (section: NavSection) => void;
+  studentName?: string;
+  onOpenOnboarding?: () => void;
 }
 
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 6); // 06:00 .. 22:00
@@ -49,6 +52,8 @@ export function TodayDailyView({
   selectedDate,
   onSelectDate,
   onNavigate,
+  studentName,
+  onOpenOnboarding,
 }: TodayDailyViewProps) {
   const { subjects, tasks, timeBlocks, breaks, assignments } = store.state;
   const { locale, t } = useLanguage();
@@ -351,8 +356,19 @@ export function TodayDailyView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenOnboarding && (
+              <BubbleButton
+                tone="wine"
+                size="sm"
+                onClick={onOpenOnboarding}
+                className="text-xs font-semibold"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Start guided setup
+              </BubbleButton>
+            )}
             <BubbleButton
-              tone="wine"
+              tone={onOpenOnboarding ? 'glass' : 'wine'}
               size="sm"
               onClick={() => onNavigate('academics')}
               className="text-xs font-semibold"
@@ -383,8 +399,16 @@ export function TodayDailyView({
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="space-y-2 max-w-md">
-              <div className="text-xs font-medium text-[#F5EBD0]/75">
-                {formatFullDate(selectedDate, locale)}
+              <div className="text-xs font-medium text-[#F5EBD0]/75 flex flex-wrap items-center gap-2">
+                {studentName?.trim() && (
+                  <>
+                    <span className="text-[#F5EBD0]/90 font-semibold">
+                      {getGreetingForWindow()}, {studentName.trim()}
+                    </span>
+                    <span aria-hidden="true" className="text-[#F5EBD0]/45">·</span>
+                  </>
+                )}
+                <span>{formatFullDate(selectedDate, locale)}</span>
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F5EBD0] leading-tight">
                 {t.daily.youreAt}{' '}

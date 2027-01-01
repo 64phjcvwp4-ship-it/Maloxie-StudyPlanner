@@ -16,6 +16,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   User as UserIcon,
   X,
@@ -29,6 +30,7 @@ import { IntroSplash } from './components/IntroSplash';
 import { MaloxieAIView } from './components/MaloxieAIView';
 import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { OnboardingWizard } from './components/OnboardingWizard';
 import { PomodoroFocusView } from './components/PomodoroFocusView';
 import { PrintablePlanner } from './components/PrintablePlanner';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -45,6 +47,11 @@ import { useHabitReminders } from './hooks/useHabitReminders';
 import { usePlannerStore } from './hooks/usePlannerStore';
 import { NavSection } from './types/planner';
 import { todayKey } from './utils/dates';
+import {
+  loadOnboardingProfile,
+  OnboardingProfile,
+  saveOnboardingProfile,
+} from './utils/onboarding';
 
 class ViewErrorBoundary extends Component<
   { resetKey: string; children: React.ReactNode },
@@ -115,10 +122,49 @@ export default function App() {
   const [contactOpen, setContactOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [onboardingProfile, setOnboardingProfile] = useState<OnboardingProfile>(
+    loadOnboardingProfile
+  );
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingHandled, setOnboardingHandled] = useState(false);
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [user?.photoURL]);
+
+  const isBlankWorkspace =
+    store.state.subjects.length === 0 &&
+    store.state.tasks.length === 0 &&
+    store.state.timeBlocks.length === 0 &&
+    store.state.sessions.length === 0;
+
+  useEffect(() => {
+    if (showIntro || !authReady || onboardingHandled) return;
+    if (!onboardingProfile.completed && isBlankWorkspace) {
+      setOnboardingOpen(true);
+      setOnboardingHandled(true);
+    } else {
+      setOnboardingHandled(true);
+    }
+  }, [showIntro, authReady, onboardingHandled, onboardingProfile.completed, isBlankWorkspace]);
+
+  const handleCompleteOnboarding = (profile: OnboardingProfile) => {
+    setOnboardingProfile(profile);
+    saveOnboardingProfile(profile);
+    setOnboardingOpen(false);
+    setOnboardingHandled(true);
+  };
+
+  const handleSkipOnboarding = () => {
+    const skippedProfile: OnboardingProfile = {
+      ...onboardingProfile,
+      completed: true,
+    };
+    setOnboardingProfile(skippedProfile);
+    saveOnboardingProfile(skippedProfile);
+    setOnboardingOpen(false);
+    setOnboardingHandled(true);
+  };
 
   const meta = t.sections[activeSection];
 
@@ -335,6 +381,11 @@ export default function App() {
                   triggerLabel={t.header.plannerDataOptions}
                   items={[
                     {
+                      label: 'Setup guide',
+                      icon: <Sparkles className="h-3.5 w-3.5 text-[#7F011F]" />,
+                      onSelect: () => setOnboardingOpen(true),
+                    },
+                    {
                       label: t.header.restoreSampleData,
                       icon: <RotateCcw className="h-3.5 w-3.5 text-[#2D5F4E]" />,
                       onSelect: () => store.resetToSeed(),
@@ -428,6 +479,8 @@ export default function App() {
               selectedDate={selectedDate}
               onSelectDate={setSelectedDate}
               onNavigate={setActiveSection}
+              studentName={onboardingProfile.displayName || user?.displayName?.split(' ')[0] || ''}
+              onOpenOnboarding={() => setOnboardingOpen(true)}
             />
           )}
 
@@ -505,6 +558,21 @@ export default function App() {
           <ContactModal
             open={contactOpen}
             onClose={() => setContactOpen(false)}
+          />
+        </ViewErrorBoundary>
+      )}
+
+      {onboardingOpen && (
+        <ViewErrorBoundary resetKey="onboarding-wizard">
+          <OnboardingWizard
+            open={onboardingOpen}
+            selectedDate={selectedDate}
+            initialProfile={onboardingProfile}
+            store={store}
+            reminderPermission={reminders.permission}
+            onRequestReminderPermission={reminders.requestPermission}
+            onComplete={handleCompleteOnboarding}
+            onSkip={handleSkipOnboarding}
           />
         </ViewErrorBoundary>
       )}

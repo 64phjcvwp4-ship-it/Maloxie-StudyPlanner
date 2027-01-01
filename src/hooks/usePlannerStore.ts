@@ -943,6 +943,114 @@ export function usePlannerStore() {
     [setState]
   );
 
+  const applyOnboardingSetup = useCallback(
+    (payload: {
+      dateKey: string;
+      dailyStudyGoalHours: number;
+      pomodoroSettings: PlannerState['pomodoroSettings'];
+      subjects: Omit<Subject, 'id' | 'topics'>[];
+      semesterGoal?: string;
+      top3?: string[];
+      scheduleFirstBlock?: boolean;
+      firstBlockHour?: number;
+    }) => {
+      setState((prev) => {
+        const existingNames = new Set(prev.subjects.map((s) => s.name.trim().toLowerCase()));
+        const addedSubjects: Subject[] = [];
+        for (const s of payload.subjects) {
+          const cleanName = s.name.trim();
+          if (!cleanName || existingNames.has(cleanName.toLowerCase())) continue;
+          existingNames.add(cleanName.toLowerCase());
+          addedSubjects.push({
+            id: uid('subj'),
+            name: cleanName,
+            code: s.code.trim() || cleanName.slice(0, 6).toUpperCase(),
+            color: s.color || '#7F011F',
+            targetHoursPerWeek: Math.max(1, Math.min(40, Number(s.targetHoursPerWeek) || 4)),
+            topics: [],
+          });
+        }
+
+        const nextSubjects = [...prev.subjects, ...addedSubjects];
+        const firstSubject = addedSubjects[0] || prev.subjects[0];
+
+        const nextGoals = [...prev.goals];
+        const cleanGoal = payload.semesterGoal?.trim();
+        if (cleanGoal && !nextGoals.some((g) => g.title.trim().toLowerCase() === cleanGoal.toLowerCase())) {
+          nextGoals.unshift({
+            id: uid('goal'),
+            scope: 'Semester',
+            title: cleanGoal,
+            subjectId: firstSubject?.id,
+            progress: 0,
+            completed: false,
+          });
+        }
+
+        const existingEntry: DailyEntry = prev.dailyEntries[payload.dateKey] || {
+          date: payload.dateKey,
+          top3: [],
+          energy: { morning: 3, afternoon: 3, evening: 3 },
+          energyNote: '',
+        };
+        const cleanTop3 = (payload.top3 || [])
+          .map((item) => item.trim())
+          .filter(Boolean);
+        const mergedTop3 = [...existingEntry.top3];
+        for (const text of cleanTop3) {
+          if (mergedTop3.length >= 3) break;
+          if (!mergedTop3.some((p) => p.text.trim().toLowerCase() === text.toLowerCase())) {
+            mergedTop3.push({ id: uid('top3'), text, done: false });
+          }
+        }
+
+        const nextTimeBlocks = [...prev.timeBlocks];
+        if (payload.scheduleFirstBlock && firstSubject) {
+          const blockHour = Math.min(21, Math.max(6, Math.round(Number(payload.firstBlockHour) || 9)));
+          const blockTitle = cleanTop3[0]
+            ? `${firstSubject.code} — ${cleanTop3[0]}`
+            : `${firstSubject.code} — First Focus Session`;
+          const alreadyScheduled = nextTimeBlocks.some(
+            (b) => b.date === payload.dateKey && b.startHour === blockHour
+          );
+          if (!alreadyScheduled) {
+            nextTimeBlocks.push({
+              id: uid('tb'),
+              date: payload.dateKey,
+              startHour: blockHour,
+              durationHours: 1,
+              title: blockTitle,
+              subjectId: firstSubject.id,
+              priority: 'High',
+              completed: false,
+            });
+          }
+        }
+
+        return {
+          ...prev,
+          dailyStudyGoalHours: Math.max(0.5, Math.min(16, payload.dailyStudyGoalHours)),
+          pomodoroSettings: {
+            workMins: Math.min(180, Math.max(1, Math.round(payload.pomodoroSettings.workMins))),
+            shortBreakMins: Math.min(60, Math.max(1, Math.round(payload.pomodoroSettings.shortBreakMins))),
+            longBreakMins: Math.min(90, Math.max(1, Math.round(payload.pomodoroSettings.longBreakMins))),
+          },
+          subjects: nextSubjects,
+          goals: nextGoals,
+          timeBlocks: nextTimeBlocks,
+          dailyEntries: {
+            ...prev.dailyEntries,
+            [payload.dateKey]: {
+              ...existingEntry,
+              top3: mergedTop3,
+            },
+          },
+        };
+      });
+    },
+    [setState]
+  );
+
   const resetToSeed = useCallback(() => setState(createSeedState()), [setState]);
   const clearAllData = useCallback(() => setState(createBlankState()), [setState]);
 
@@ -998,6 +1106,7 @@ export function usePlannerStore() {
       deleteWin,
       addQuote,
       scheduleSpacedRepetition,
+      applyOnboardingSetup,
       resetToSeed,
       clearAllData,
     }),
@@ -1052,6 +1161,7 @@ export function usePlannerStore() {
       deleteWin,
       addQuote,
       scheduleSpacedRepetition,
+      applyOnboardingSetup,
       resetToSeed,
       clearAllData,
     ]
